@@ -65,3 +65,13 @@ Sketched 2026-12-06 ~19:30 UTC by Deputy Scissors. Main line. Initiative part: c
 Initiative part: context-editor / E6: done on the mock (S410, context-editor#11, b1c7527c, 2026-12-06).
 
 Digest: Alice makes a lens by speaking (stuffed, follow, block), sees every fragment marked stuffed, reachable, blocked or outside, compiles it into a cut of latest versions with one-line heading paths and fenced mermaid, reorders it with "constraints first", and copies exactly the text shown. Builder Codex, reviewer Claude: r1 3/9 (retracted text in a cut, multi-line headings, lens marks hiding other marks; P1.2 and P1.3 fixed; accepted: a body's own Markdown in a cut, lens records grow, W-copy proved only in the Linux served preview), r2 0/5 approve. Merged --rebase b1c7527c 2026-12-06 21:05 UTC, about 1.5 h in flight. Polish: context-editor upkeep issues.
+
+### S411 context-editor: upkeep (S408 and S410 leftovers)
+Sketched 2026-12-06 ~22:00 UTC by Deputy Paper. Upkeep lane: the main line has no ready part (E1 to E6 done on the mock; the CE demos on real installs wait on agentic-harness A2). Issues, guards first: #13 (guard), #12 (core), then #7, #14, #15, #16 (polish). Outcomes are each issue's own check; the PR body lists `Fixes #<n>` for each, and closes one already fixed on `main` with its commit.
+1. Each listed issue's check holds, with a test that fails before the fix where the issue names one (#12's red test, #13's two pins).
+2. #7's two accepted risks are recorded in design/TECHNICAL.md section 9 "Not protected"; its polish points are fixed or closed with why.
+3. User-sim, on the served page with the agentic-harness mock: J1 and J6 still hold, and #14's four page points are gone (screenshots).
+- Touches: `ui/`, `logic/src/lens.rs`, `logic/src/store.rs`, `logic/src/lib.rs`, `logic/src/translator.rs`, `tests/`, `design/TECHNICAL.md` (sections 6, 9). No interface changes. Security boundary: TECHNICAL 9 (`lens.rs`, `store.rs`, `ui/`): the adversary rule decides.
+- Constraints: no new capability. #16 follows the deputy decision below.
+- Size: upkeep, exempt.
+- Done 2026-12-06 (context-editor#18, a5dc41fd): a person picks lenses by short labels, sees why a shown lens went, keeps settling while picking a lens; cut headings name each container once; reachable and the page-only guard are pinned. Builder Claude, reviewer Codex, 1 round (0/1), about 1.5 hours in flight. Polish left: #19.
