@@ -112,6 +112,23 @@ try {
   tab.setDefaultTimeout(STEP_MS);
   await tab.goto(page.url, { waitUntil: 'domcontentloaded' });
   await tab.waitForSelector('#say');
+  // W-copy: a trusted click in the served page can write to the system clipboard.
+  await tab.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await tab.evaluate(() => {
+    const button = document.createElement('button');
+    button.id = 'copy-probe'; button.textContent = 'Copy probe';
+    button.onclick = async () => {
+      try { await navigator.clipboard.writeText('S410 exact clipboard probe'); window.copyProbe = 'ok'; }
+      catch (e) { window.copyProbe = String(e); }
+    };
+    document.body.append(button);
+  });
+  await tab.click('#copy-probe');
+  await tab.waitForFunction(() => window.copyProbe);
+  if (await tab.evaluate(() => window.copyProbe) !== 'ok') throw new Error('W-copy: ' + await tab.evaluate(() => window.copyProbe));
+  if (await tab.evaluate(() => navigator.clipboard.readText()) !== 'S410 exact clipboard probe') throw new Error('W-copy: text differed');
+  await tab.locator('#copy-probe').evaluate((node) => node.remove());
+
 
   const speak = async (n, line, state = 'translated') => {
     say(`type line ${n}: "${line}"`);
