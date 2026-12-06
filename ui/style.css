@@ -84,9 +84,10 @@ svg { display: block; }
 #lens { min-width: 0; flex: 1; font: inherit; }
 #lens-bar button { font: inherit; cursor: pointer; }
 #lens-bar button:disabled { cursor: default; opacity: .5; }
-.card.outside { opacity: .45; }
-.card.stuffed rect { stroke: var(--accent); stroke-width: 3; }
-.card.reachable rect { stroke: var(--new); stroke-width: 3; }
-.card.blocked rect { stroke: var(--alert); stroke-width: 3; stroke-dasharray: 6 3; }
+.card.outside rect { fill: color-mix(in srgb, var(--dim) 10%, var(--card)); }
+.card.stuffed rect { fill: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+.card.reachable rect { fill: color-mix(in srgb, var(--new) 12%, var(--card)); }
+.card.blocked rect { fill: color-mix(in srgb, var(--alert) 12%, var(--card)); }
+.card .lens-status { fill: var(--dim); font-size: 10px; font-weight: 600; }
 #cut { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 12px; }
 #cut pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }

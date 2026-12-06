@@ -92,6 +92,74 @@ test('ac1_ac2_lens_marks_and_copy_uses_the_shown_string', async () => {
   assert.ok(calls.some(([fn]) => fn === 'resolve'));
 });
 
+test('p1_2_late_compile_cannot_replace_the_selected_cut', async () => {
+  const copied = [];
+  let answer;
+  const waiting = new Promise((resolve) => { answer = resolve; });
+  const snap = { ...snapshot(false), lenses: [{ id: 'l1', removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] }] };
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: snap };
+    if (fn === 'resolve') return { ok: [] };
+    if (fn === 'compile') return { ok: await waiting };
+    throw new Error(fn);
+  }, copied);
+  await p.changed();
+  const compiling = p.element('compile').listeners.click();
+  const picker = p.element('lens'); picker.value = '';
+  await picker.listeners.change({ target: picker });
+  answer('stale cut'); await compiling;
+  assert.strictEqual(p.element('cut').hidden, true);
+  assert.strictEqual(p.element('copy').disabled, true);
+  await p.element('copy').listeners.click();
+  assert.deepStrictEqual(copied, []);
+});
+
+test('p1_2_late_resolve_cannot_mark_another_lens', async () => {
+  let answer;
+  const waiting = new Promise((resolve) => { answer = resolve; });
+  const snap = { ...snapshot(false), fragments: [{ id: 'f1', kind: 'statement', body: 'A', versions: [{ n: 1, body: 'A' }], retracted: false }],
+    lenses: ['l1', 'l2'].map((id) => ({ id, removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] })) };
+  const p = page(async (fn, args) => {
+    if (fn === 'view') return { ok: snap };
+    if (fn === 'resolve') return { ok: args.lens === 'l2' ? await waiting : [] };
+    throw new Error(fn);
+  });
+  await p.changed();
+  const picker = p.element('lens'); picker.value = 'l2';
+  const resolving = picker.listeners.change({ target: picker });
+  picker.value = ''; await picker.listeners.change({ target: picker });
+  answer([{ id: 'f1', status: 'reachable' }]); await resolving;
+  const card = p.nodes('[data-id]').find((n) => n.dataset.id === 'f1' && n.classes.has('card'));
+  assert.ok(!card.classes.has('reachable'));
+});
+
+test('f1_3_reachable_new_card_keeps_arrival_and_status_text', async () => {
+  let views = 0;
+  const lens = { id: 'l1', removed: false, versions: [{ n: 1, stuffed: [], follow: ['realises'], blocked: [] }] };
+  const base = { ...snapshot(false), lenses: [lens] };
+  const next = { ...base, fragments: [{ id: 'f1', kind: 'statement', body: 'A', versions: [{ n: 1, body: 'A' }], retracted: false }] };
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: views++ ? next : base };
+    if (fn === 'resolve') return { ok: [{ id: 'f1', status: 'reachable' }] };
+    throw new Error(fn);
+  });
+  await p.changed(); await p.changed();
+  const card = p.nodes('[data-id]').find((n) => n.dataset.id === 'f1' && n.classes.has('card'));
+  assert.ok(card.classes.has('new') && card.classes.has('reachable'));
+  assert.ok(card.children.some((n) => n.classes.has('lens-status') && n.textContent === 'reachable'));
+});
+
+test('p1_7_first_load_selects_latest_lens', async () => {
+  const lenses = ['l1', 'l2'].map((id) => ({ id, removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] }));
+  const p = page(async (fn, args) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), lenses } };
+    if (fn === 'resolve') return { ok: [] };
+    throw new Error(fn);
+  });
+  await p.changed();
+  assert.strictEqual(p.element('lens').value, 'l2');
+});
+
 
 test('ac2_replay_returns_to_present_before_submit', async () => {
   const calls = [];

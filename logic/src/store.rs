@@ -505,7 +505,8 @@ fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fol
                 for id in stuffed { real_stuffed.push(frag(id, &names, &work).map_err(at)?); }
                 let mut real_blocked = Vec::new();
                 for id in blocked {
-                    if id.starts_with('@') || work.fragments.contains_key(id) { real_blocked.push(frag(id, &names, &work).map_err(at)?); }
+                    let fragment_shape = id.strip_prefix('f').is_some_and(|tail| !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()));
+                    if id.starts_with('@') || fragment_shape || work.fragments.contains_key(id) { real_blocked.push(frag(id, &names, &work).map_err(at)?); }
                     else { name_ok("blocked label", id).map_err(at)?; real_blocked.push(id.clone()); }
                 }
                 for label in follow { name_ok("follow label", label).map_err(at)?; }
@@ -654,6 +655,15 @@ mod tests {
         let fold = load_fold();
         let cut = crate::lens::compile(&fold, fold.lenses.get("l1").unwrap());
         assert!(!cut.contains("SECRET-RETRACTED"), "{cut:?}");
+    }
+
+    #[test]
+    fn blocked_unknown_fragment_id_is_rejected() {
+        fresh();
+        append("first", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@a","kind":"statement","body":"A"}],"confidence":0.9}"#).unwrap();
+        let err = rejected(r#"{"ops":[{"op":"lens","id":"@l","stuffed":["f1"],"follow":[],"blocked":["f99"]}],"confidence":0.9}"#);
+        assert!(err.contains("no fragment `f99`"), "{err}");
     }
 
     #[test]
