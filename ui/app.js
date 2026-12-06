@@ -1,0 +1,195 @@
+// Thin page: calls api.*, renders the snapshot with CE (model.js). Holds no truth.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const MARK_MS = 2000, SETTLE_MS = 1000;
+  let snap = null, marks = new Map(), touched = new Set(), openId = null, settleTimer = null;
+
+  function el(tag, attrs, text, ns) {
+    const e = ns ? document.createElementNS(NS, tag) : document.createElement(tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function fail(e) { $('alert').textContent = (e && e.message) || String(e); }
+  function clearAlert() { $('alert').textContent = ''; }
+
+  // api call: rejects on transport errors, {err} on WIT errors; resolves to the ok value
+  async function api(fn, args) {
+    const r = await watane.call('api.' + fn, args == null ? null : args);
+    if (r && r.err !== undefined) throw new Error(r.err);
+    return r.ok;
+  }
+
+  function mark(delta) {
+    const until = Date.now() + MARK_MS;
+    for (const id of delta.new) marks.set(id, { kind: 'new', until });
+    for (const id of delta.changed) marks.set(id, { kind: 'changed', until });
+    if (marks.size) setTimeout(expire, MARK_MS + 50);
+  }
+  function expire() {
+    const now = Date.now();
+    for (const [id, m] of marks) if (m.until <= now) marks.delete(id);
+    render();
+  }
+
+  async function read() {
+    try {
+      const next = await api('view');
+      if (snap) mark(CE.diff(snap, next));
+      snap = next;
+      clearAlert();
+      render();
+      schedule();
+    } catch (e) { fail(e); }
+  }
+
+  // settle about once a second while an utterance is pending, never otherwise
+  function schedule() {
+    if (!snap || !snap.pending || settleTimer) return;
+    settleTimer = setTimeout(async () => {
+      settleTimer = null;
+      try { await api('settle'); } catch (e) { fail(e); }
+      read();
+    }, SETTLE_MS);
+  }
+
+  function renderLog() {
+    const ol = $('log');
+    ol.replaceChildren();
+    for (const u of snap.log) {
+      const li = el('li', { class: 'utt', 'data-seq': u.seq, 'data-state': u.state });
+      li.appendChild(el('div', { class: 'text' }, u.text));
+      let state = u.state;
+      if (u.state === 'pending') state = 'translating…';
+      else if (u.cause) state = u.state + ': ' + u.cause;
+      li.appendChild(el('div', { class: 'state' }, state));
+      const chips = CE.chips(snap, u);
+      if (chips.length) {
+        const row = el('div', { class: 'chips' });
+        for (const c of chips) row.appendChild(el('span', { class: 'chip' }, c.text));
+        li.appendChild(row);
+      }
+      li.addEventListener('mouseenter', () => { touched = new Set(chips.flatMap((c) => c.touched)); paintTouched(); });
+      li.addEventListener('mouseleave', () => { touched = new Set(); paintTouched(); });
+      ol.appendChild(li);
+    }
+    ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
+  }
+
+  function paintTouched() {
+    for (const n of document.querySelectorAll('[data-id]')) n.classList.toggle('touched', touched.has(n.dataset.id));
+    for (const n of document.querySelectorAll('.edge')) n.classList.toggle('touched', touched.has(n.dataset.id));
+  }
+
+  function wrap(text, width, lines) {
+    const words = String(text).split(/\s+/), out = [];
+    let cur = '';
+    for (const w of words) {
+      if ((cur + ' ' + w).trim().length > width && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim();
+    }
+    if (cur) out.push(cur);
+    if (out.length > lines) { out.length = lines; out[lines - 1] = out[lines - 1].slice(0, width - 1) + '…'; }
+    return out;
+  }
+
+  function markClass(id) { const m = marks.get(id); return m ? ' ' + m.kind : ''; }
+
+  function renderGraph() {
+    const L = CE.layout(snap);
+    const byId = new Map(snap.fragments.map((f) => [f.id, f]));
+    const focus = new Set(snap.focus);
+    const svg = el('svg', { width: L.width, height: L.height, viewBox: '0 0 ' + L.width + ' ' + L.height }, null, true);
+    const defs = el('defs', {}, null, true);
+    const m = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, null, true);
+    m.appendChild(el('path', { d: 'M0,0 L10,5 L0,10 z', class: 'arrowhead' }, null, true));
+    defs.appendChild(m);
+    svg.appendChild(defs);
+    for (const e of L.edges) {
+      const g = el('g', { class: 'edge' + markClass(e.id), 'data-id': e.id, 'data-label': e.label }, null, true);
+      g.appendChild(el('line', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, 'marker-end': 'url(#arrow)' }, null, true));
+      const t = el('text', { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 - 3, 'text-anchor': 'middle', class: 'label' }, e.label, true);
+      g.appendChild(t);
+      svg.appendChild(g);
+    }
+    for (const n of L.nodes) {
+      const f = byId.get(n.id);
+      const cls = 'card' + (focus.has(f.id) ? ' focus' : '') + markClass(f.id);
+      const g = el('g', { class: cls, 'data-id': f.id, transform: 'translate(' + n.x + ',' + n.y + ')', tabindex: 0 }, null, true);
+      g.appendChild(el('rect', { width: n.w, height: n.h, rx: 8 }, null, true));
+      g.appendChild(el('text', { x: 10, y: 17, class: 'kind' }, f.kind, true));
+      const v = f.versions.length ? f.versions[f.versions.length - 1].n : 1;
+      g.appendChild(el('text', { x: n.w - 10, y: 17, 'text-anchor': 'end', class: 'badge' }, 'v' + v, true));
+      wrap(f.body, 28, 3).forEach((line, i) => g.appendChild(el('text', { x: 10, y: 38 + i * 16, class: 'body' }, line, true)));
+      g.addEventListener('click', () => openPanel(f.id));
+      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') openPanel(f.id); });
+      svg.appendChild(g);
+    }
+    $('graph').replaceChildren(svg);
+  }
+
+  function renderDocs() {
+    const box = $('docs');
+    box.replaceChildren();
+    const item = (n) => {
+      const li = el('li', { class: n.kind, 'data-id': n.id });
+      li.className = n.kind + markClass(n.id);
+      li.appendChild(el('span', {}, n.body));
+      if (n.children.length) {
+        const ul = el('ul');
+        n.children.forEach((c) => ul.appendChild(item(c)));
+        li.appendChild(ul);
+      }
+      return li;
+    };
+    for (const d of CE.outline(snap)) {
+      const sec = el('article', { class: 'doc' + markClass(d.id), 'data-id': d.id });
+      sec.appendChild(el('h3', {}, d.body));
+      const ul = el('ul');
+      d.children.forEach((c) => ul.appendChild(item(c)));
+      sec.appendChild(ul);
+      box.appendChild(sec);
+    }
+    if (!box.children.length) box.appendChild(el('p', { class: 'empty' }, 'No documents yet.'));
+  }
+
+  function openPanel(id) { openId = id; renderPanel(); }
+  function renderPanel() {
+    const p = $('panel');
+    const f = snap && openId && snap.fragments.find((x) => x.id === openId);
+    if (!f) { p.hidden = true; return; }
+    p.replaceChildren();
+    const close = el('button', { type: 'button', class: 'close', 'aria-label': 'Close' }, '×');
+    close.addEventListener('click', () => { openId = null; renderPanel(); });
+    p.appendChild(close);
+    p.appendChild(el('h3', {}, f.kind + ' ' + f.id));
+    for (const v of f.versions.slice().reverse()) {
+      const u = snap.log.find((x) => x.seq === v.utt);
+      const d = el('div', { class: 'version' });
+      d.appendChild(el('div', { class: 'vn' }, 'v' + v.n));
+      d.appendChild(el('div', { class: 'vbody' }, v.body));
+      d.appendChild(el('div', { class: 'vutt' }, u ? '“' + u.text + '”' : 'utterance ' + v.utt));
+      p.appendChild(d);
+    }
+    p.hidden = false;
+  }
+
+  function render() {
+    if (!snap) return;
+    renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
+  }
+
+  $('speak').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const field = $('say');
+    const text = field.value;
+    if (!text.trim()) return;
+    field.value = '';
+    try { await api('submit', { text }); clearAlert(); } catch (e) { fail(e); field.value = text; return; }
+    await read();
+    schedule();
+  });
+
+  watane.on((message) => { if (message.type === 'changed') read(); });
+})();

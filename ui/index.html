@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context editor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <form id="speak" autocomplete="off">
+    <input id="say" type="text" placeholder="Say what the project is or should be, then press Enter" aria-label="Say" autofocus>
+  </form>
+  <div id="alert" role="alert"></div>
+</header>
+<main>
+  <section id="log-pane" aria-label="Log"><h2>Log</h2><ol id="log"></ol></section>
+  <section id="graph-pane" aria-label="Graph"><h2>Graph</h2><div id="graph"></div></section>
+  <section id="doc-pane" aria-label="Documents"><h2>Documents</h2><div id="docs"></div></section>
+</main>
+<aside id="panel" hidden></aside>
+<script src="/watane.js"></script>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
