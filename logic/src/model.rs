@@ -11,13 +11,25 @@ pub struct Utterance {
     pub text: String,
 }
 
-/// The translation state of one utterance, kept apart from it under its own key.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// The translation state of one utterance, kept apart from it under its own key: `pending`,
+/// `translated`, `asked` or `untranslated` with its cause; the existing fragments its answer is
+/// about (F-FOC-4); for an `asked` one, the utterance that answered it; the retries so far.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub utt: u64,
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub touched: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<u64>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tries: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// What caused a change. This slice has only utterances; a gesture is E6's.
@@ -178,6 +190,9 @@ pub struct Head {
     /// Utterances waiting for their turn, oldest first.
     #[serde(default)]
     pub queue: Vec<u64>,
+    /// The utterance whose question is open (F-TRN-4), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<u64>,
 }
 
 /// The whole picture, as the page and the prompt read it.
@@ -189,6 +204,8 @@ pub struct Snapshot {
     pub relations: Vec<Relation>,
     pub focus: Vec<String>,
     pub pending: bool,
+    /// The utterance whose question is open, if any.
+    pub question: Option<u64>,
 }
 
 /// One utterance with its status and the changes it caused (F-LOG-3).
