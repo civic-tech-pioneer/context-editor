@@ -313,6 +313,10 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   The person sees every change and its utterance and can revise it.
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
+- Not protected: a page slowed by a very long history (many versions or many relation changes).
+  The page recomputes every version's diff of the open fragment on each render and hover, and
+  finds an `unrelate`'s relation by scanning the earlier changes for each chip (S408 R2.1, R2.2;
+  accepted 2026-12-06, #7).
 
 ## 10. Decisions
 

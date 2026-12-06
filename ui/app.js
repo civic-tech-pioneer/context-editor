@@ -5,6 +5,7 @@
   const MARK_MS = 2000, SETTLE_MS = 1000;
   let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null, settleTimer = null;
   let selectedLens = null, lensPicked = false, lensMarks = new Map(), cutText = null, cutLens = null;
+  let lensNote = ''; // why the shown lens went away, until another lens is shown
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
 
   function el(tag, attrs, text, ns) {
@@ -44,19 +45,23 @@
       snap = next;
       const liveLenses = (snap.lenses || []).filter((l) => !l.removed);
       const newLens = previousLenses && liveLenses.findLast((l) => !previousLenses.has(l.id));
-      if (newLens) { selectedLens = newLens.id; lensPicked = false; cutText = null; cutLens = null; }
-      if (selectedLens && !liveLenses.some((l) => l.id === selectedLens)) { selectedLens = null; cutText = null; cutLens = null; }
+      if (newLens) { selectedLens = newLens.id; lensPicked = false; cutText = null; cutLens = null; lensNote = ''; }
+      if (selectedLens && !liveLenses.some((l) => l.id === selectedLens)) {
+        const gone = (snap.lenses || []).find((l) => l.id === selectedLens);
+        const by = gone && gone.removed ? gone.versions[gone.versions.length - 1].utt : null;
+        lensNote = 'Lens ' + selectedLens + (by != null ? ' was removed by line ' + by : ' is gone') + '; showing the whole context.';
+        selectedLens = null; lensPicked = true; cutText = null; cutLens = null;
+      }
       if (!selectedLens && !lensPicked && liveLenses.length) selectedLens = liveLenses[liveLenses.length - 1].id;
       if (selectedLens) {
         const lens = selectedLens;
         try {
           const resolved = await api('resolve', { lens });
-          if (lens !== selectedLens) return;
-          lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
-          if (cutLens === lens) {
+          // A later pick owns the marks and the cut; this read still renders and settles.
+          if (lens === selectedLens) lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
+          if (lens === selectedLens && cutLens === lens) {
             const text = await api('compile', { lens });
-            if (lens !== selectedLens) return;
-            cutText = text;
+            if (lens === selectedLens && cutLens === lens) cutText = text;
           }
         } catch (e) { if (lens === selectedLens) { lensMarks = new Map(); cutText = null; cutLens = null; fail('resolve', e); } }
       } else lensMarks = new Map();
@@ -193,8 +198,10 @@
       g.appendChild(el('text', { x: 10, y: 17, class: 'kind' }, f.kind, true));
       const v = f.versions.length ? f.versions[f.versions.length - 1].n : 1;
       g.appendChild(el('text', { x: n.w - 10, y: 17, 'text-anchor': 'end', class: 'badge' }, 'v' + v, true));
-      if (lensStatus) g.appendChild(el('text', { x: n.w - 45, y: 17, 'text-anchor': 'end', class: 'lens-status' }, lensStatus, true));
-      wrap(f.body, 28, 3).forEach((line, i) => g.appendChild(el('text', { x: 10, y: 38 + i * 16, class: 'body' }, line, true)));
+      // The lens status has its own line under the kind, so it never overlaps it; the body gives up a line.
+      if (lensStatus) g.appendChild(el('text', { x: 10, y: 34, class: 'lens-status' }, lensStatus, true));
+      const top = lensStatus ? 52 : 38;
+      wrap(f.body, 28, lensStatus ? 2 : 3).forEach((line, i) => g.appendChild(el('text', { x: 10, y: top + i * 16, class: 'body' }, line, true)));
       g.addEventListener('click', () => openPanel(f.id));
       g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') openPanel(f.id); });
       svg.appendChild(g);
@@ -249,8 +256,8 @@
       if (previous) {
         const diff = el('div', { class: 'vdiff' });
         for (const part of CE.versionDiff(previous.body, v.body)) {
-          const spoken = part.kind === 'removed' ? 'Removed: ' : part.kind === 'added' ? 'Added: ' : '';
-          diff.appendChild(el('span', { class: part.kind, 'aria-label': spoken + part.text }, part.text + ' '));
+          const tag = part.kind === 'removed' ? 'del' : part.kind === 'added' ? 'ins' : 'span';
+          diff.appendChild(el(tag, { class: part.kind }, part.text + ' '));
         }
         d.appendChild(diff);
       }
@@ -262,6 +269,21 @@
     p.hidden = false;
   }
 
+  // A lens in a few words: its first two stuffed fragments by a short name, then how many more.
+  const NAME_CHARS = 24;
+  function lensLabel(stuffed) {
+    const name = (id) => {
+      const f = snap.fragments.find((x) => x.id === id);
+      if (!f) return id;
+      if (f.format === 'mermaid') return f.kind;
+      const line = (f.body.split('\n').find((x) => x.trim()) || '').split(/\s+/).filter(Boolean).join(' ');
+      return line.length > NAME_CHARS ? line.slice(0, NAME_CHARS).trimEnd() + '…' : line || f.kind;
+    };
+    if (!stuffed.length) return 'empty';
+    const shown = stuffed.slice(0, 2).map(name).join(', ');
+    return stuffed.length > 2 ? shown + ' +' + (stuffed.length - 2) : shown;
+  }
+
   function render() {
     if (!snap) return;
     renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
@@ -269,10 +291,10 @@
     picker.replaceChildren(el('option', { value: '' }, 'Whole context'));
     for (const l of (snap.lenses || []).filter((l) => !l.removed)) {
       const v = l.versions[l.versions.length - 1];
-      const names = v.stuffed.map((id) => snap.fragments.find((f) => f.id === id)?.body || id);
-      picker.appendChild(el('option', { value: l.id }, l.id + ' v' + v.n + ': ' + (names.join(', ') || 'empty')));
+      picker.appendChild(el('option', { value: l.id }, l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed)));
     }
     picker.value = selectedLens || '';
+    $('lens-note').textContent = lensNote;
     $('compile').disabled = !selectedLens || replayAt !== null;
     const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
     $('cut').hidden = !showCut;
@@ -303,7 +325,7 @@
   });
 
   $('lens').addEventListener('change', async (ev) => {
-    selectedLens = ev.target.value || null; lensPicked = true; cutText = null; cutLens = null; lensMarks = new Map();
+    selectedLens = ev.target.value || null; lensPicked = true; cutText = null; cutLens = null; lensMarks = new Map(); lensNote = '';
     if (selectedLens) {
       const lens = selectedLens;
       try {

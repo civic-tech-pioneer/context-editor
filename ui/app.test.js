@@ -8,9 +8,9 @@ const CE = require('./model.js');
 const replaySource = fs.readFileSync(path.join(__dirname, '../logic/src/replay_fixture.rs'), 'utf8');
 const replayViews = JSON.parse(replaySource.match(/r###"([\s\S]*)"###/)[1]).views;
 
-function fakeElement() {
+function fakeElement(tag) {
   const e = {
-    children: [], attrs: {}, listeners: {}, textContent: '', value: '', hidden: false, className: '', dataset: {},
+    tagName: tag, children: [], attrs: {}, listeners: {}, textContent: '', value: '', hidden: false, className: '', dataset: {},
     classes: new Set(),
     classList: { toggle(name, on) { if (on) e.classes.add(name); else e.classes.delete(name); }, add(name) { e.classes.add(name); }, remove(name) { e.classes.delete(name); } },
     setAttribute(k, v) { e.attrs[k] = v; if (k.startsWith('data-')) e.dataset[k.slice(5)] = v; if (k === 'class') e.classes = new Set(String(v).split(/\s+/)); },
@@ -290,4 +290,104 @@ test('ac5_chip_opens_panel_of_retracted_fragment', async () => {
   chip.listeners.click();
   const panel = p.element('panel');
   assert.match(texts(find(panel, 'retracted')[0]), /line 2/);
+});
+
+
+// S411 (#12): a lens pick while `resolve` is in flight keeps settling a pending line.
+test('r2_lens_change_during_resolve_keeps_settling_a_pending_line', async () => {
+  let answer, settles = 0;
+  const waiting = new Promise((resolve) => { answer = resolve; });
+  const lenses = ['l1', 'l2'].map((id) => ({ id, removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] }));
+  const p = page(async (fn, args) => {
+    if (fn === 'view') return { ok: { ...snapshot(1), lenses } };
+    if (fn === 'resolve') return { ok: args.lens === 'l2' ? await waiting : [] };
+    if (fn === 'settle') { settles++; return { ok: null }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  const picker = p.element('lens'); picker.value = 'l1';
+  await picker.listeners.change({ target: picker });
+  answer([]); await new Promise((r) => setImmediate(r));
+  await p.runTimers();
+  assert.strictEqual(settles, 1);
+});
+
+// S411 (#7 P2.1): the review's stricter hover test.
+test('hover marks the relation edge, its endpoints and the exact version', async () => {
+  const p = page(async (fn) => ({ ok: fn === 'view' ? replayViews[3] : null }));
+  await p.changed();
+  const card = (id) => p.nodes('[data-id]').find((n) => n.dataset.id === id && n.classes.has('card'));
+  card('f4').listeners.click();
+  p.element('log').children[1].listeners.mouseenter();
+  assert.ok(p.nodes('.edge').find((n) => n.dataset.id === 'r7').classes.has('touched'), 'realises edge');
+  assert.ok(card('f4').classes.has('touched'), 'realised endpoint');
+  assert.ok(!p.nodes('.edge').find((n) => n.dataset.id === 'r1').classes.has('touched'));
+  p.element('log').children[2].listeners.mouseenter();
+  const versions = p.element('panel').children.filter((n) => n.classes.has('version'));
+  assert.deepStrictEqual(versions.map((n) => /touched/.test(n.className)), [true, false]);
+});
+
+// S411 (#7 P2.2): removed and added words are del and ins, with no aria-label on a span.
+test('version diff marks words with del and ins', async () => {
+  const p = page(async (fn) => ({ ok: fn === 'view' ? replayViews[3] : null }));
+  await p.changed();
+  p.nodes('[data-id]').find((n) => n.dataset.id === 'f4' && n.classes.has('card')).listeners.click();
+  const diff = find(p.element('panel'), 'vdiff')[0];
+  assert.deepStrictEqual(diff.children.filter((n) => n.tagName !== 'span').map((n) => [n.tagName, n.textContent.trim()]),
+    [['del', 'ten'], ['ins', 'thirty']]);
+  assert.ok(diff.children.every((n) => !('aria-label' in n.attrs)));
+});
+
+// S411 (#7 P2.4): the label at the start of replay.
+test('replay at zero says before the first utterance', async () => {
+  const snap = { ...snapshot(false), log: [{ seq: 1, text: 'first', state: 'translated', changes: [] }] };
+  const p = page(async () => ({ ok: snap }));
+  await p.changed();
+  const replay = p.element('replay');
+  replay.value = '0'; replay.listeners.input({ target: replay });
+  assert.strictEqual(p.element('replay-label').textContent, 'Before the first utterance');
+});
+
+const fragment = (id, kind, body, format = 'text') => ({ id, kind, body, format, versions: [{ n: 1, body }], retracted: false });
+
+// S411 (#14): short picker labels; a mermaid body never reaches one.
+test('lens picker labels are short and name a mermaid fragment by its kind', async () => {
+  const snap = { ...snapshot(false),
+    fragments: [fragment('f1', 'functional', 'Functional'), fragment('f2', 'diagram', 'flowchart LR\n  A-->B', 'mermaid'),
+      fragment('f3', 'statement', 'Anyone unlocks a bike in thirty seconds, anywhere in town.'), fragment('f4', 'statement', 'B')],
+    lenses: [{ id: 'l1', removed: false, versions: [{ n: 2, stuffed: ['f2', 'f3', 'f1', 'f4'], follow: [], blocked: [] }] }] };
+  const p = page(async (fn) => ({ ok: fn === 'view' ? snap : [] }));
+  await p.changed();
+  const labels = p.element('lens').children.map((o) => o.textContent);
+  assert.deepStrictEqual(labels, ['Whole context', 'l1 v2: diagram, Anyone unlocks a bike in… +2']);
+});
+
+// S411 (#14): speaking away the shown lens says so until another lens is shown.
+test('a removed shown lens leaves a note', async () => {
+  const lens = (removed, n) => ({ id: 'l1', removed, versions: [{ n: 1, stuffed: [], follow: [], blocked: [], utt: 1 }, ...(removed ? [{ n: 2, stuffed: [], follow: [], blocked: [], utt: n }] : [])] });
+  const views = [{ ...snapshot(false), lenses: [lens(false)] }, { ...snapshot(false), lenses: [lens(true, 4)] },
+    { ...snapshot(false), lenses: [lens(true, 4), { id: 'l2', removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [], utt: 5 }] }] }];
+  let at = 0;
+  const p = page(async (fn) => ({ ok: fn === 'view' ? views[Math.min(at++, 2)] : [] }));
+  await p.changed();
+  assert.strictEqual(p.element('lens-note').textContent, '');
+  await p.changed();
+  assert.strictEqual(p.element('lens').value, '');
+  assert.strictEqual(p.element('lens-note').textContent, 'Lens l1 was removed by line 4; showing the whole context.');
+  await p.changed();
+  assert.strictEqual(p.element('lens').value, 'l2');
+  assert.strictEqual(p.element('lens-note').textContent, '');
+});
+
+// S411 (#14): the status word has its own line, so it cannot overlap the kind.
+test('lens status word sits below the kind', async () => {
+  const snap = { ...snapshot(false), fragments: [fragment('f1', 'functional', 'Functional')],
+    lenses: [{ id: 'l1', removed: false, versions: [{ n: 1, stuffed: ['f1'], follow: [], blocked: [] }] }] };
+  const p = page(async (fn) => ({ ok: fn === 'view' ? snap : fn === 'resolve' ? [{ id: 'f1', status: 'stuffed' }] : null }));
+  await p.changed();
+  const card = p.nodes('[data-id]').find((n) => n.dataset.id === 'f1' && n.classes.has('card'));
+  const y = (cls) => Number(card.children.find((n) => n.classes.has(cls)).attrs.y);
+  assert.ok(y('lens-status') > y('kind'), 'own line');
+  const bodyTop = Math.min(...card.children.filter((n) => n.classes.has('body')).map((n) => Number(n.attrs.y)));
+  assert.ok(y('lens-status') < bodyTop, 'above the body');
 });

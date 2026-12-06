@@ -95,7 +95,7 @@ test('ac3_page_fold_matches_store_after_each_utterance', () => {
 test('ac2_version_diff_and_touches_include_cause', () => {
   const s = j1();
   s.changes.push(op(18, 3, { op: 'revise', id: 'f4', body: 'Anyone unlocks a bike in thirty seconds.' }));
-  s.fragments[3].versions.push(v(2, 'Anyone unlocks a bike in thirty seconds.', 17, 3));
+  s.fragments[3].versions.push(v(2, 'Anyone unlocks a bike in thirty seconds.', 18, 3));
   assert.deepStrictEqual(CE.versionDiff(s.fragments[3].versions[0].body, s.fragments[3].versions[1].body), [
     { kind: 'same', text: 'Anyone unlocks a bike in' }, { kind: 'removed', text: 'ten' },
     { kind: 'added', text: 'thirty' }, { kind: 'same', text: 'seconds.' },
@@ -115,6 +115,14 @@ test('touches_unrelate_marks_endpoints', () => {
   ] };
   assert.deepStrictEqual(CE.touches(s, 2), { fragments: ['f1', 'f2'], relations: ['r1'], versions: [] });
   assert.deepStrictEqual(CE.chips(s, { changes: [2] })[0].touched, ['r1', 'f1', 'f2']);
+});
+
+test('a body of exactly 300 words is still compared word by word', () => {
+  const words = Array(300).fill('word');
+  const edited = [...words.slice(0, 299), 'end'];
+  assert.deepStrictEqual(CE.versionDiff(words.join(' '), edited.join(' ')), [
+    { kind: 'same', text: words.slice(0, 299).join(' ') }, { kind: 'removed', text: 'word' }, { kind: 'added', text: 'end' },
+  ]);
 });
 
 test('large_versions_show_replaced_without_allocating_word_table', () => {
