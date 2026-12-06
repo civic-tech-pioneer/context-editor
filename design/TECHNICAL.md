@@ -225,10 +225,12 @@ build team's.
 
 Realises: F-VIEW-4, F-VIEW-5.
 
-The page fetches the changes once and folds them itself up to the chosen
-utterance; the logic's fold and the page's fold are one specification,
-tested on the same fixtures. Submitting an utterance during replay first
-returns the page to the present.
+The page receives changes with each view snapshot and folds them itself through
+the chosen utterance (including changes from that utterance, excluding later ones); the logic's fold and the page's fold are one specification,
+tested on the same fixtures. The full log remains visible during replay; only the
+graph, outline and opened fragment history use the historical fold. Submitting an
+utterance during replay first returns the page to the present. The page never
+writes its historical fold to storage.
 
 ## 9. Security
 
