@@ -335,7 +335,8 @@ mod j1 {
         for (n, turn) in fixture["turns"].as_array().expect("turns").iter().enumerate() {
             let line = turn["line"].as_str().expect("line");
             let seq = store::append(line, 0).expect("append");
-            let got = input(&prompt(&store::snapshot(), &recent, store::open_question().as_ref(), seq, line));
+            let last = &recent[recent.len().saturating_sub(RECENT)..];
+            let got = input(&prompt(&store::snapshot(), last, store::open_question().as_ref(), seq, line));
             actual["turns"][n]["input"] = Value::String(got);
             store::apply(seq, &turn["answer"].to_string()).expect("the answer applies");
             recent.push((seq, line.to_string()));
@@ -344,9 +345,23 @@ mod j1 {
             panic!("J1 inputs changed; the fixture should read:\n{actual}");
         }
         let s = store::snapshot();
-        assert_eq!(s.fragments.len(), 7);
+        let live = |id: &str| s.fragments.iter().find(|f| f.id == id).is_some_and(|f| !f.retracted);
+        assert_eq!(s.fragments.len(), 14);
         assert!(s.relations.iter().any(|r| r.label == "realises" && r.to == "f4"));
-        assert_eq!(s.focus, vec!["f4".to_string()]);
+        // J3: the garden is a second project; "Back to the bikes." moved the focus to f1.
+        assert!(s.fragments.iter().any(|f| f.id == "f8" && f.kind == "project" && f.body() == "garden"));
+        let back = s.changes.iter().filter(|c| c.cause.utt == 5).map(|c| c.op.clone()).collect::<Vec<_>>();
+        assert_eq!(back, vec![crate::model::Op::Focus { ids: vec!["f1".into()] }]);
+        // J4: the ask applied nothing; the answer retracted the parking statement only.
+        assert_eq!(s.log[6].status.state, "asked");
+        assert_eq!(s.log[6].status.answered, Some(8));
+        assert!(live("f7") && !live("f10"));
+        assert_eq!(s.question, None);
+        // J7: the taught label, then a blocks relation between two requirements.
+        assert!(s.fragments.iter().any(|f| f.kind == "label" && f.body().starts_with("blocks:")));
+        assert!(s.relations.iter().any(|r| r.label == "blocks" && r.from == "f12" && r.to == "f13"));
+        let last = fixture["turns"].as_array().unwrap().last().unwrap()["input"].as_str().unwrap().to_string();
+        assert!(last.contains(r#"\"taught\":[\"blocks: a requirement blocks another when it must land first\"]"#), "the taught label rides along");
         let f4 = s.fragments.iter().find(|f| f.id == "f4").expect("vision statement");
         assert_eq!(f4.versions.len(), 2);
         assert_eq!(f4.versions[0].utt, 1);
