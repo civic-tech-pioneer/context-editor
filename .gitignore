@@ -4,3 +4,4 @@ logic.wasm
 logic/target/
 profile/logic.wasm
 profile/logic/target/
+node_modules/
