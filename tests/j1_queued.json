@@ -272,7 +272,9 @@
        ],
        "seq": 1,
        "state": "translated",
-       "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+       "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds.",
+       "touched": [],
+       "answered-by": null
       },
       {
        "cause": null,
@@ -288,7 +290,11 @@
        ],
        "seq": 2,
        "state": "translated",
-       "text": "Functionally, the app shows nearby bikes on a map."
+       "text": "Functionally, the app shows nearby bikes on a map.",
+       "touched": [
+        "f4"
+       ],
+       "answered-by": null
       }
      ],
      "pending": false,
@@ -349,7 +355,8 @@
        "to": "f4",
        "utt": 2
       }
-     ]
+     ],
+     "question": null
     }
    }
   }
