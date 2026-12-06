@@ -1,0 +1,236 @@
+# Context editor: technical specification
+
+How the context editor does what `FUNCTIONAL.md` says, as a watane mod.
+Paths such as `spec/…` and `host/…` are watane's; `agentic-harness/…` is the
+agent layer's repository in this collection. Status: incubating. The design
+comes from one design conversation (`NOTE-prototype-2026-12-06.md`, a
+record); the build team owns it from here and may change it, recording why.
+
+## 1. Constraints
+
+Realises: –, motivated by the watane mod model (`spec/TECHNICAL.md` 3, 4).
+
+- A watane mod: a logic part (a Wasm component built from Rust) and a page.
+  The logic part is a reactor: each call runs in a new instance, and its
+  writes commit only when the call succeeds (`spec/TECHNICAL.md` 4).
+- Per call: 64 MiB memory, bounded fuel and about 10 s, no threads
+  (`host/TECHNICAL.md` 6.2). A call must not fold a large log from scratch
+  on every request; it keeps the folded view in state (section 3).
+- The mod's own storage is `watane:host/state` (key to bytes).
+- Agent turns run on Claude or Codex through the agent layer, which mods
+  use today to start sessions and read their answers; the route is the
+  kernel's `mods:agent/sessions`, on a profile the participant allows for
+  this mod (assumed: agentic-harness design, sections 2.3 and 9.10).
+- The context lives in the mod's own storage, `watane:host/state`; other
+  mods cannot read it.
+- No microphone. Speech in this horizon is the operating system's dictation
+  into the page's text input, which needs no authority (VB4).
+
+## 2. Parts
+
+Realises: F-LOG-*, F-TRN-*, F-VIEW-*.
+
+| Part | Reason to exist | Depends on |
+|---|---|---|
+| store (logic) | Sole writer of the log, the changes and the folded view; validates every change | `watane:host/state` |
+| translator (logic) | Runs one agent turn per utterance and turns its answer into changes | store; `mods:agent/sessions` |
+| lens and compile (logic) | Resolves a lens and orders and renders a cut | store |
+| page | The log, graph and document panes, the replay control, the lens bar | logic through `/call` and `/events` |
+
+Rules: only the store writes state. The translator never writes a change
+the store has not validated. The page holds no truth: it renders what the
+logic returns and folds changes itself only for replay (section 8).
+
+## 3. Model and formats
+
+Realises: F-LOG-1, F-LOG-2, F-TRN-2, F-FRG-1, F-FRG-2, F-FRG-3, F-FRG-5, F-REL-1, F-REL-2, F-REL-4, F-LNS-1.
+
+Event-sourced in three layers: utterances (append-only), changes (append-only,
+each citing one utterance), and the view, `fold(changes)`. Nothing writes the
+view except the fold. All records are JSON (assumed: a compact binary form
+may replace it if size matters).
+
+```
+Utterance { seq: u64, at: ms, text: string }
+Status    { utt: u64, state: "pending" | "translated" | "asked" | "untranslated", cause?: string }
+Change    { seq: u64, cause: { utt: u64 } | { gesture: Gesture }, op: Op }
+Gesture   { at: ms, what: "drag", target: id }
+Op =
+  | create   { id, kind, body, format: "text" | "mermaid" }
+  | revise   { id, body }
+  | retract  { id }
+  | relate   { id, from, to, label }
+  | unrelate { id }
+  | focus    { ids: [id] }
+  | move     { ordering, entry, after?: entry }
+  | ask      { question, proposals: [Op] }
+  | lens     { id, stuffed: [id], follow: [label], blocked: [id | label] }
+```
+
+- The op set is closed. Kinds and labels are free strings (VB2).
+- A fragment's versions are the `create` and `revise` changes on its id, in
+  order; version n is the n-th. `retract` adds a tombstone version.
+- `cause` is required on every change (VB1). The store rejects a change
+  whose utterance does not exist, and accepts a gesture only for `move`
+  (assumed: dragging is the first gesture).
+- An utterance never changes (F-LOG-2). Its translation status is a
+  separate record under its own key, which the store overwrites.
+- Ids are short random strings made by the store, never by the agent; the
+  agent refers to new fragments by temporary names that the store maps
+  (section 4).
+
+State keys:
+
+| Key | Holds |
+|---|---|
+| `u/<seq>` | one utterance |
+| `s/<seq>` | the status of utterance `<seq>` |
+| `c/<seq>` | one change |
+| `view` | the folded view at the last change, with its `seq` |
+| `head` | the next utterance and change numbers |
+
+## 4. The translation turn
+
+Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
+
+1. Gather: the focus fragments, their neighbours one relation away, the
+   fragments whose text shares words with the utterance, the last five
+   utterances, the open question if any, the labels and kinds in use, and
+   the preset. Under 300 fragments the whole view is sent instead
+   (assumed). No embeddings.
+2. Ask: one kernel session per context, `say` with the gathered context and
+   the utterance as data, and an instruction to answer with one JSON
+   document `{ops: [Op], confidence: 0..1, touched: [id]}` and nothing else.
+   `touched` names existing fragments the utterance concerns (F-FOC-4).
+3. Validate (the store): the answer parses; every op is of the closed set;
+   every referenced id exists or is a temporary name created in the same
+   answer; no op touches a retracted fragment except to read it. Any
+   failure rejects the whole answer, and the utterance becomes
+   `untranslated` with the cause (F-TRN-6).
+4. Apply: at confidence 0.7 or more (assumed) and without an `ask`, the
+   changes are appended in one call. Otherwise the `ask` is stored with its
+   proposals, and the page draws them as proposals.
+5. The next utterance's turn receives the open question and its proposals,
+   and its answer may contain them, changed or not, or none of them
+   (F-TRN-5).
+
+A translation in progress is the utterance in state `pending` (F-TRN-7).
+The kernel streams the turn's entries back to the logic; the turn ends at
+the kernel's end-of-turn entry, whose final text is the answer (assumed:
+agentic-harness design, section 9.4).
+
+## 5. Lenses
+
+Realises: F-LNS-1, F-LNS-2, F-LNS-3, F-LNS-4.
+
+Resolution of a lens against the view:
+
+1. blocked fragments = the listed fragments; a blocked label is never
+   followed.
+2. stuffed = the listed fragments minus blocked ones.
+3. reachable = breadth-first from stuffed over relations whose label is in
+   `follow` and not blocked, in either direction (assumed), never entering
+   or passing a blocked fragment.
+
+Roam (no lens) gives an agent read access to the whole store. In this
+horizon roam is only the translator's own gathered context; an agent with
+read tools over the store is not designed yet (section 10).
+
+## 6. Cuts and order
+
+Realises: F-PCK-*, F-VIEW-2.
+
+Order is a property of an ordering, never of a fragment.
+
+- **Ordering**: `{id, cut, entries: [{entry, ref, key}]}`.
+  `key` is a fractional position key ("a0", "a0V"): a `move` writes one key
+  and renumbers nothing.
+- **Policy**: `{name, slots: [{slot, kinds: [kind]}]}`, for example goal,
+  background, constraints, specification, task. A fragment falls into the
+  first slot that lists its kind; the rest go last.
+- **Cut**: `{lens, policy?, ordering}`. A cut refers to fragments; it does
+  not copy them.
+- **Document**: a cut with no policy and an authored ordering, whose lens
+  stuffs the document fragment and follows part-of towards it, so it holds
+  every section and statement under it (F-PCK-10). A fragment that becomes
+  part of the document is placed last in its section until moved.
+
+Compile order, in this sequence:
+
+1. Slots of the policy, if any (F-PCK-6).
+2. Within a slot: a topological sort on dependency labels, the depended-on
+   first (F-PCK-4). The software engineering preset names part-of (the
+   container first) and realises (the realised first) as dependency labels;
+   a cycle keeps its members in step 3's order.
+3. Ties: fragments of one document together, in that document's ordering
+   (F-PCK-5); then by first creation.
+4. The cut's own keys, set by `move`, override 1 to 3 (F-PCK-7).
+
+Rendering: Markdown. Each fragment is rendered at its latest version, under a
+breadcrumb of its part-of path (`bikes > functional > map`), with no ids,
+versions or utterances (F-PCK-2, F-PCK-3). The page's copy action copies the
+same string the page shows (F-PCK-9).
+
+## 7. Page
+
+Realises: F-LOG-3, F-FRG-4, F-FRG-6, F-FOC-1, F-LNS-2, F-VIEW-1, F-VIEW-2, F-VIEW-3.
+
+Three panes and a bar:
+
+- Log: utterances, newest last, each with chips for its changes; pointing at
+  one marks what it touched.
+- Graph: fragment cards, labelled relations, a focus glow, a version count;
+  new and changed elements are marked for about two seconds. A card opens
+  its history with differences and utterances.
+- Cut: any cut as an outline in its ordering; a document is the cut shown
+  by default.
+- Bar: the replay control, the lens picker, Compile and Copy.
+
+The page calls the logic through `/call` and learns of new changes through
+`/events` (`host/TECHNICAL.md` 8.4). Library choices for the graph are the
+build team's.
+
+## 8. Replay
+
+Realises: F-VIEW-4, F-VIEW-5.
+
+The page fetches the changes once and folds them itself up to the chosen
+utterance; the logic's fold and the page's fold are one specification,
+tested on the same fixtures. Submitting an utterance during replay first
+returns the page to the present.
+
+## 9. Security
+
+Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
+
+- Assets: the person's context and its log; the person's agent plan.
+- Attackers: text in an utterance or fragment that tries to steer the agent
+  (pasted material, a document from elsewhere); an agent answer outside the
+  closed op set.
+- Boundaries: the store validates every change (section 4, step 3), so an
+  agent answer can only express the closed op set on existing ids; the
+  translator's profile has no tools and no folder in this horizon (assumed);
+  a compiled cut is rendered by the logic from the view, never by the
+  agent (VB3).
+- Not protected: an agent that misreads an utterance within the op set.
+  The person sees every change and its utterance and can revise it.
+
+## 10. Decisions
+
+Realises: –, motivated by sections 3 to 6.
+
+| Rule in force | Reason | Cost to undo |
+|---|---|---|
+| Event-sourced: utterances and changes are append-only; the view is a fold | Provenance, versions and replay all follow from one structure | High: every part reads the fold |
+| One closed op set; kinds and labels free | Agent output stays checkable and replayable while structure stays open | Medium: a new op changes the store, the fold and the prompt |
+| Every change cites exactly one cause: an utterance or a gesture | That one link is the whole of provenance | High |
+| The context lives in the mod's own storage | Enough for one person's prototype; no other mod needs to read it yet | Medium: moving to shared subjects changes the store |
+| Order lives in orderings, never on fragments | The same fragment has different positions for different readers | Medium |
+| A document is a cut with an authored order | One structure and one pane for what people and agents read | Medium: separating them adds a second structure and pane |
+| The store makes ids; the agent uses temporary names | The agent cannot invent or collide ids | Low |
+| Cuts are rendered by the logic, not by an agent | What is copied is what is shown | Low |
+
+## Not designed yet
+
+- F-LNS-4: not designed yet beyond the translator's gathered context; the
+  slice that adds an agent with read tools over the store designs it.

@@ -1,0 +1,5 @@
+# context-editor/factory/config.toml: the factory's settings for this project (.claude/factory/README.md).
+# Only the spec chain so far; repo, gate and environments come when the project gets a repository.
+
+[spec]
+levels = ["design/VISION.md", "design/FUNCTIONAL.md", "design/TECHNICAL.md"]
