@@ -4,6 +4,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const MARK_MS = 2000, SETTLE_MS = 1000;
   let snap = null, marks = new Map(), touched = new Set(), openId = null, settleTimer = null;
+  let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
 
   function el(tag, attrs, text, ns) {
     const e = ns ? document.createElementNS(NS, tag) : document.createElement(tag);
@@ -12,8 +13,8 @@
     return e;
   }
 
-  function fail(e) { $('alert').textContent = (e && e.message) || String(e); }
-  function clearAlert() { $('alert').textContent = ''; }
+  function fail(call, e) { alertFrom = call; $('alert').textContent = (e && e.message) || String(e); }
+  function clearAlert(call) { if (call === undefined || alertFrom === call) { alertFrom = null; $('alert').textContent = ''; } }
 
   // api call: rejects on transport errors, {err} on WIT errors; resolves to the ok value
   async function api(fn, args) {
@@ -39,10 +40,10 @@
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
       snap = next;
-      clearAlert();
+      clearAlert('view');
       render();
       schedule();
-    } catch (e) { fail(e); }
+    } catch (e) { fail('view', e); }
   }
 
   // settle about once a second while an utterance is pending, never otherwise
@@ -50,7 +51,7 @@
     if (!snap || !snap.pending || settleTimer) return;
     settleTimer = setTimeout(async () => {
       settleTimer = null;
-      try { await api('settle'); } catch (e) { fail(e); }
+      try { await api('settle'); clearAlert('settle'); } catch (e) { fail('settle', e); }
       read();
     }, SETTLE_MS);
   }
@@ -192,7 +193,7 @@
     const text = field.value;
     if (!text.trim()) return;
     field.value = '';
-    try { await api('submit', { text }); clearAlert(); } catch (e) { fail(e); field.value = text; return; }
+    try { await api('submit', { text }); clearAlert(); } catch (e) { fail('submit', e); field.value = text; return; }
     await read();
     schedule();
   });
