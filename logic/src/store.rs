@@ -1004,6 +1004,9 @@ mod replay_fixture {
     use super::*;
     use serde_json::{json, Value};
 
+    /// The page's view as `lib.rs` `to_wit` maps it (the source: change that mapping, change this
+    /// copy), limited to the fields replay reads. Kept here because unit tests of `store` cannot
+    /// build WIT values.
     fn page_view(s: Snapshot) -> Value {
         json!({
             "log": s.log.iter().map(|r| json!({

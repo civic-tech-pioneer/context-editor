@@ -237,8 +237,12 @@ Compile order, in this sequence:
 
 Rendering: Markdown. Each fragment is rendered at its latest version, with
 `## bikes > Functional > statement` on one line (live ancestors, then the kind), a blank
-line, then its body exactly once. Ancestor names have whitespace collapsed;
-retracted ancestors are skipped while traversal continues through them. A
+line, then its body exactly once. A container (a project, a document kind or a section), whose
+body is its title, is the heading alone, its title in place of the kind
+(`## bikes > Functional > Map`), so the title appears once. Ancestor names have whitespace
+collapsed; retracted ancestors are skipped while traversal continues through them. A blocked or
+outside ancestor still names the path: only its title appears, none of its other text and none of
+its other parts (S411, #16). A
 `mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
 by one blank line. No ids, versions or utterances appear (F-PCK-2, F-PCK-3).
 The page's copy action copies the same string the page shows (F-PCK-9).
