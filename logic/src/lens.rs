@@ -82,6 +82,16 @@ mod tests {
     use crate::model::{Cause, Change, Op};
     fn add(f: &mut Fold, seq: u64, op: Op) { f.apply(&Change { seq, cause: Cause { utt: 1 }, op }); }
     #[test]
+    fn multiline_body_keeps_heading_on_one_line() {
+        let mut f = Fold::default();
+        add(&mut f, 1, Op::Create {id:"s".into(),kind:"section".into(),body:"Map".into(),format:"text".into()});
+        add(&mut f, 1, Op::Create {id:"g".into(),kind:"diagram".into(),body:"graph TD\n  A-->B".into(),format:"mermaid".into()});
+        add(&mut f, 2, Op::Relate {id:"r1".into(),from:"g".into(),to:"s".into(),label:"part-of".into()});
+        add(&mut f, 3, Op::Lens {id:"l1".into(),stuffed:vec!["g".into()],follow:vec![],blocked:vec![]});
+        let text = compile(&f, f.lenses.get("l1").unwrap());
+        assert!(!text.lines().next().unwrap().contains("graph TD"), "{text:?}");
+    }
+    #[test]
     fn ac2_blocked_never_reached_or_traversed() {
         let mut f = Fold::default();
         for id in ["a","b","c"] { add(&mut f, 1, Op::Create { id:id.into(),kind:"statement".into(),body:id.into(),format:"text".into() }); }

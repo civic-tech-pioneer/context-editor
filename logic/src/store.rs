@@ -643,6 +643,20 @@ mod tests {
     }
 
     #[test]
+    fn adv_S410_retracted_text_in_compiled_cut() {
+        fresh();
+        append("notes", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@s","kind":"statement","body":"SECRET-RETRACTED"},{"op":"create","id":"@b","kind":"statement","body":"Public"},{"op":"relate","id":"@r","from":"@b","to":"@s","label":"part-of"}],"confidence":0.9}"#).unwrap();
+        append("drop the secret", 2).unwrap();
+        apply(2, r#"{"ops":[{"op":"retract","id":"f1"}],"confidence":0.9}"#).unwrap();
+        append("lens on public", 3).unwrap();
+        apply(3, r#"{"ops":[{"op":"lens","id":"@l","stuffed":["f2"],"follow":[],"blocked":[]}],"confidence":0.9}"#).unwrap();
+        let fold = load_fold();
+        let cut = crate::lens::compile(&fold, fold.lenses.get("l1").unwrap());
+        assert!(!cut.contains("SECRET-RETRACTED"), "{cut:?}");
+    }
+
+    #[test]
     fn ac1_lens_versions_and_removal_cite_each_line() {
         fresh();
         append("make lens", 1).unwrap();
