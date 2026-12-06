@@ -260,3 +260,35 @@ mod tests {
         assert_eq!(outcome(&entries, 5), Outcome::Failed("the agent failed: refused".into()));
     }
 }
+
+/// J1 on the mock harness (S407-5): the inputs this module composes for J1 are the subjects the
+/// fixture's answers are scripted under, byte for byte; `tests/j1/run.mjs` reads the same fixture.
+#[cfg(test)]
+mod j1 {
+    use super::*;
+    use crate::{kv, store};
+    use serde_json::Value;
+
+    #[test]
+    fn ac1_j1_inputs_match_the_fixture() {
+        kv::reset();
+        let fixture: Value = serde_json::from_str(crate::j1::FIXTURE).expect("fixture is JSON");
+        let mut actual = fixture.clone();
+        let mut recent: Vec<(u64, String)> = Vec::new();
+        for (n, turn) in fixture["turns"].as_array().expect("turns").iter().enumerate() {
+            let line = turn["line"].as_str().expect("line");
+            let seq = store::append(line, 0).expect("append");
+            let got = input(&prompt(&store::snapshot(), &recent, seq, line));
+            actual["turns"][n]["input"] = Value::String(got);
+            store::apply(seq, &turn["answer"].to_string()).expect("the answer applies");
+            recent.push((seq, line.to_string()));
+        }
+        if actual != fixture {
+            panic!("J1 inputs changed; the fixture should read:\n{actual}");
+        }
+        let s = store::snapshot();
+        assert_eq!(s.fragments.len(), 7);
+        assert!(s.relations.iter().any(|r| r.label == "realises" && r.to == "f4"));
+        assert_eq!(s.focus, vec!["f7".to_string()]);
+    }
+}

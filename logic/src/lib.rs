@@ -1,6 +1,8 @@
 //! The context editor's logic part: the `api` the page calls (design/TECHNICAL.md 2, 7, 9).
 wit_bindgen::generate!({ path: "../wit", world: "context-editor-mod", generate_all });
 
+#[cfg(test)]
+mod j1;
 mod kv;
 mod model;
 mod store;
