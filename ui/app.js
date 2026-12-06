@@ -4,6 +4,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const MARK_MS = 2000, SETTLE_MS = 1000;
   let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null, settleTimer = null;
+  let selectedLens = null, lensPicked = false, lensMarks = new Map(), cutText = null, cutLens = null;
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
 
   function el(tag, attrs, text, ns) {
@@ -39,7 +40,19 @@
     try {
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
+      const previousLenses = new Set((snap?.lenses || []).map((l) => l.id));
       snap = next;
+      const liveLenses = (snap.lenses || []).filter((l) => !l.removed);
+      const newLens = liveLenses.find((l) => !previousLenses.has(l.id));
+      if (newLens) { selectedLens = newLens.id; lensPicked = false; cutText = null; cutLens = null; }
+      if (selectedLens && !liveLenses.some((l) => l.id === selectedLens)) { selectedLens = null; cutText = null; cutLens = null; }
+      if (!selectedLens && !lensPicked && liveLenses.length) selectedLens = liveLenses[liveLenses.length - 1].id;
+      if (selectedLens) {
+        try {
+          lensMarks = new Map((await api('resolve', { lens: selectedLens })).map((m) => [m.id, m.status]));
+          if (cutLens === selectedLens) cutText = await api('compile', { lens: selectedLens });
+        } catch (e) { lensMarks = new Map(); cutText = null; cutLens = null; fail('resolve', e); }
+      } else lensMarks = new Map();
       clearAlert('view');
       render();
       schedule();
@@ -166,7 +179,8 @@
     }
     for (const n of L.nodes) {
       const f = byId.get(n.id);
-      const cls = 'card' + (focus.has(f.id) ? ' focus' : '') + (proposed.has(f.id) ? ' proposed' : '') + markClass(f.id);
+      const lensStatus = replayAt === null ? lensMarks.get(f.id) : null;
+      const cls = 'card' + (focus.has(f.id) ? ' focus' : '') + (proposed.has(f.id) ? ' proposed' : '') + (lensStatus ? ' ' + lensStatus : '') + markClass(f.id);
       const g = el('g', { class: cls, 'data-id': f.id, transform: 'translate(' + n.x + ',' + n.y + ')', tabindex: 0 }, null, true);
       g.appendChild(el('rect', { width: n.w, height: n.h, rx: 8 }, null, true));
       g.appendChild(el('text', { x: 10, y: 17, class: 'kind' }, f.kind, true));
@@ -243,6 +257,19 @@
   function render() {
     if (!snap) return;
     renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
+    const picker = $('lens');
+    picker.replaceChildren(el('option', { value: '' }, 'Whole context'));
+    for (const l of (snap.lenses || []).filter((l) => !l.removed)) {
+      const v = l.versions[l.versions.length - 1];
+      const names = v.stuffed.map((id) => snap.fragments.find((f) => f.id === id)?.body || id);
+      picker.appendChild(el('option', { value: l.id }, l.id + ' v' + v.n + ': ' + (names.join(', ') || 'empty')));
+    }
+    picker.value = selectedLens || '';
+    $('compile').disabled = !selectedLens || replayAt !== null;
+    const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
+    $('cut').hidden = !showCut;
+    $('cut-text').textContent = showCut ? cutText : '';
+    $('copy').disabled = !showCut;
     const control = $('replay');
     control.max = String(snap.log.length);
     control.value = String(replayAt === null ? snap.log.length : replayAt);
@@ -265,6 +292,25 @@
     const n = Number(ev.target.value);
     replayAt = n >= snap.log.length ? null : n;
     render();
+  });
+
+  $('lens').addEventListener('change', async (ev) => {
+    selectedLens = ev.target.value || null; lensPicked = true; cutText = null; cutLens = null; lensMarks = new Map();
+    if (selectedLens) {
+      try { lensMarks = new Map((await api('resolve', { lens: selectedLens })).map((m) => [m.id, m.status])); }
+      catch (e) { fail('resolve', e); }
+    }
+    render();
+  });
+  $('compile').addEventListener('click', async () => {
+    if (!selectedLens || replayAt !== null) return;
+    try { cutText = await api('compile', { lens: selectedLens }); cutLens = selectedLens; clearAlert('compile'); render(); }
+    catch (e) { fail('compile', e); }
+  });
+  $('copy').addEventListener('click', async () => {
+    if (cutText === null || cutLens !== selectedLens || replayAt !== null) return;
+    try { await navigator.clipboard.writeText(cutText); clearAlert('copy'); }
+    catch (e) { fail('copy', e); }
   });
 
   watane.on((message) => { if (message.type === 'changed') read(); });

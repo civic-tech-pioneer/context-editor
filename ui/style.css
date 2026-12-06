@@ -80,3 +80,13 @@ svg { display: block; }
 .retry { margin-top: 4px; font: inherit; font-size: 12px; cursor: pointer; }
 .card.proposed rect { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; }
 #panel .retracted { color: var(--alert); font-size: 12px; margin-bottom: 6px; }
+#lens-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--pane); border-bottom: 1px solid var(--line); }
+#lens { min-width: 0; flex: 1; font: inherit; }
+#lens-bar button { font: inherit; cursor: pointer; }
+#lens-bar button:disabled { cursor: default; opacity: .5; }
+.card.outside { opacity: .45; }
+.card.stuffed rect { stroke: var(--accent); stroke-width: 3; }
+.card.reachable rect { stroke: var(--new); stroke-width: 3; }
+.card.blocked rect { stroke: var(--alert); stroke-width: 3; stroke-dasharray: 6 3; }
+#cut { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 12px; }
+#cut pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }

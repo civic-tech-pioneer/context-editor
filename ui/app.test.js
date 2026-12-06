@@ -23,7 +23,7 @@ function fakeElement() {
   return e;
 }
 
-function page(calls) {
+function page(calls, clipboard = []) {
   const els = new Map();
   const timers = [];
   let onMessage = null;
@@ -44,7 +44,7 @@ function page(calls) {
     call: (fn, args) => calls(fn.replace(/^api\./, ''), args),
     on: (f) => { onMessage = f; },
   };
-  const ctx = { document, watane, CE, setTimeout: (f) => { timers.push(f); return timers.length; }, Date, Map, Set, String };
+  const ctx = { document, watane, CE, navigator: { clipboard: { writeText: async (s) => clipboard.push(s) } }, setTimeout: (f) => { timers.push(f); return timers.length; }, Date, Map, Set, String };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
@@ -70,6 +70,26 @@ test('a failed settle keeps its message after the next view succeeds', async () 
   await p.runTimers();
   assert.strictEqual(views, 2);
   assert.match(p.alert(), /settle broke/);
+});
+
+test('ac1_ac2_lens_marks_and_copy_uses_the_shown_string', async () => {
+  const copied = [], calls = [];
+  const snap = { ...snapshot(false), fragments: [{ id: 'f1', kind: 'statement', body: 'A', versions: [{ n: 1, body: 'A', change: 1, utt: 1 }], retracted: false }],
+    lenses: [{ id: 'l1', removed: false, versions: [{ n: 1, stuffed: ['f1'], follow: [], blocked: [], change: 2, utt: 2 }] }] };
+  const p = page(async (fn, args) => { calls.push([fn,args]);
+    if (fn === 'view') return { ok: snap };
+    if (fn === 'resolve') return { ok: [{ id: 'f1', status: 'stuffed' }] };
+    if (fn === 'compile') return { ok: '## A\n\nA' };
+    throw new Error(fn);
+  }, copied);
+  await p.changed();
+  const card = p.nodes('[data-id]').find((n) => n.dataset.id === 'f1' && n.classes.has('card'));
+  assert.ok(card.classes.has('stuffed'));
+  await p.element('compile').listeners.click();
+  assert.strictEqual(p.element('cut-text').textContent, '## A\n\nA');
+  await p.element('copy').listeners.click();
+  assert.deepStrictEqual(copied, ['## A\n\nA']);
+  assert.ok(calls.some(([fn]) => fn === 'resolve'));
 });
 
 

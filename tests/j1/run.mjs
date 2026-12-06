@@ -239,10 +239,40 @@ try {
   await tab.waitForSelector('.utt[data-seq="11"][data-state="translated"]');
   expect('the retried line landed', (await tab.locator('#graph').textContent()).includes('Payments come later.'));
 
+  // J6: the saved lens marks the graph and its cut is the exact copied text.
+  await speak(12, fx.turns[11].line);
+  say('the lens marks stuffed, reachable, blocked and outside fragments');
+  await tab.waitForFunction(() => document.querySelector('#lens option[value="l1"]'));
+  await tab.waitForSelector('.card.stuffed[data-id="f5"]');
+  expect('reachable vision statement', await count('.card.reachable[data-id="f4"]') === 1);
+  expect('blocked garden', await count('.card.blocked[data-id="f8"]') === 1);
+  expect('outside label', await count('.card.outside[data-id="f11"]') === 1);
+  await tab.click('#compile');
+  await tab.waitForSelector('#cut:not([hidden])');
+  const firstCut = await tab.locator('#cut-text').textContent();
+  expect('functional path: ' + firstCut, firstCut.includes('bike sharing > Functional > Map'));
+  expect('latest vision body', firstCut.includes('thirty seconds') && !firstCut.includes('ten seconds'));
+  expect('garden excluded', !firstCut.includes('garden'));
+  await tab.click('#copy');
+  await tab.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, firstCut);
+  await speak(13, fx.turns[12].line);
+  say('constraints first changes this cut only');
+  await tab.waitForFunction(() => document.querySelector('#cut-text')?.textContent?.startsWith('## bike sharing > Unlocking works offline.'));
+  const movedCut = await tab.locator('#cut-text').textContent();
+  expect('cut reordered', movedCut !== firstCut);
+  await tab.click('#copy');
+  await tab.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, movedCut);
+  await tab.reload({ waitUntil: 'domcontentloaded' });
+  await tab.waitForFunction(() => document.querySelector('#lens option[value="l1"]'));
+  await tab.click('#compile');
+  await tab.waitForSelector('#cut:not([hidden])');
+  expect('lens and ordering survived reload', await tab.locator('#cut-text').textContent() === movedCut);
+
   if (process.env.J1_SCREENSHOT) await tab.screenshot({ path: process.env.J1_SCREENSHOT, fullPage: true });
   console.log('J1 PASS');
 } catch (e) {
   console.error(`J1 FAIL at "${step}": ${e.message}`);
+  if (lastTab) { try { console.error('alert: ' + await lastTab.locator('#alert').textContent()); console.error('lens options: ' + await lastTab.locator('#lens').innerHTML()); console.error('cards: ' + await lastTab.locator('.card').evaluateAll((xs) => xs.map((x) => [x.dataset.id,x.getAttribute('class')]))); console.error('resolve: ' + JSON.stringify(await lastTab.evaluate(() => watane.call('api.resolve', {lens:'l1'})))); } catch {} }
   if (lastTab) { try { console.error('log: ' + (await lastTab.locator('#log').innerText({ timeout: 2000 }))); } catch { /* the page is gone */ } }
   process.exitCode = 1;
 } finally {
