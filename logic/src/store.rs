@@ -321,7 +321,8 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<Checked, Strin
     }
     let mut touched = Vec::new();
     for id in &answer.touched {
-        if !fold.fragments.contains_key(id) && !answer_creates(answer, id) {
+        // Only existing fragments (TECHNICAL 4 step 2): not a name this answer creates.
+        if !fold.fragments.contains_key(id) {
             return Err(format!("touched: no fragment `{id}`"));
         }
         if !touched.contains(id) {
@@ -346,13 +347,9 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<Checked, Strin
                 answer.ops.iter().filter_map(|o| serde_json::to_value(o).ok()).collect();
             ask(UNSURE_QUESTION, &proposals, fold, head)?
         };
-        // Only existing fragments: a temporary name stays a proposal's.
-        touched.retain(|id| fold.fragments.contains_key(id));
         return Ok(Checked { ops: vec![ask], head: head.clone(), touched });
     }
-    let (mut out, head, work, names) = check_ops(&answer.ops, fold, head)?;
-    let touched: Vec<String> =
-        touched.iter().map(|id| names.get(id).cloned().unwrap_or_else(|| id.clone())).collect();
+    let (mut out, head, work, _) = check_ops(&answer.ops, fold, head)?;
     // F-FOC-2: an answer that starts something new moves the focus to it. F-FOC-3: one that only
     // concerns fragments outside the focus moves the focus to them.
     let has_focus = out.iter().any(|o| matches!(o, Op::Focus { .. }));
@@ -371,10 +368,6 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<Checked, Strin
         }
     }
     Ok(Checked { ops: out, head, touched })
-}
-
-fn answer_creates(answer: &Answer, id: &str) -> bool {
-    answer.ops.iter().any(|o| matches!(o, Op::Create { id: new, .. } if new == id))
 }
 
 /// One `ask` op as it is stored: the question and its proposals, each checked against the fold as
