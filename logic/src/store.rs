@@ -695,6 +695,7 @@ mod tests {
             (r#"{"ops":[],"confidence":1.5}"#.into(), "outside 0..1"),
             (r#"{"ops":[],"confidence":0.4}"#.into(), "unsure"),
             (r#"{"ops":[],"confidence":0.9,"touched":["f42"]}"#.into(), "touched"),
+            (r#"{"ops":[{"op":"create","id":"@new","kind":"k","body":"b"}],"confidence":0.9,"touched":["@new"]}"#.into(), "touched"),
         ];
         for (answer, want) in cases {
             let err = rejected(&answer);
