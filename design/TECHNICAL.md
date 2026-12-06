@@ -75,19 +75,26 @@ Op =
   (assumed: dragging is the first gesture).
 - An utterance never changes (F-LOG-2). Its translation status is a
   separate record under its own key, which the store overwrites.
-- Ids are short random strings made by the store, never by the agent; the
-  agent refers to new fragments by temporary names that the store maps
+- Ids are made by the store, never by the agent: `f<n>` for fragments and
+  `r<n>` for relations, numbered in order (S407: sequential, so the same
+  context and line give the same prompt, which scripted tests and replay
+  rely on). In an answer, the `id` of a `create` or `relate` is a temporary
+  name that starts with `@` (`@goal`), used at most once; later ops of the
+  same answer may refer to it, and the store maps it to the id it makes
   (section 4).
 
-State keys:
+State keys (S407: the view is split, so no value holds the whole context
+and none nears the 4 MiB limit):
 
 | Key | Holds |
 |---|---|
 | `u/<seq>` | one utterance |
 | `s/<seq>` | the status of utterance `<seq>` |
 | `c/<seq>` | one change |
-| `view` | the folded view at the last change, with its `seq` |
-| `head` | the next utterance and change numbers |
+| `f/<id>` | one fragment: kind, format, its versions (body, change, utterance), retracted |
+| `r/<id>` | one relation: from, to, label, the change and utterance that made it |
+| `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
+| `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4) |
 
 ## 4. The translation turn
 
@@ -211,7 +218,14 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   agent answer can only express the closed op set on existing ids; the
   translator's profile has no tools and no folder in this horizon (assumed);
   a compiled cut is rendered by the logic from the view, never by the
-  agent (VB3).
+  agent (VB3); every `api` function answers only the caller `page` (S407):
+  an agent through the preview's tools, or another mod, can neither append
+  an utterance in the person's name (VB1) nor read her context.
+- Files that hold a boundary: `logic/src/store.rs` (the answer check,
+  `parse` and `check`), `logic/src/lib.rs` (`guard`, the caller check),
+  `logic/src/translator.rs` (the prompt keeps the person's words and the
+  context as data), `profile/logic/src/lib.rs` (the offered profile has no
+  tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
 
@@ -227,7 +241,8 @@ Realises: –, motivated by sections 3 to 6.
 | The context lives in the mod's own storage | Enough for one person's prototype; no other mod needs to read it yet | Medium: moving to shared subjects changes the store |
 | Order lives in orderings, never on fragments | The same fragment has different positions for different readers | Medium |
 | A document is a cut with an authored order | One structure and one pane for what people and agents read | Medium: separating them adds a second structure and pane |
-| The store makes ids; the agent uses temporary names | The agent cannot invent or collide ids | Low |
+| The store makes ids (`f<n>`, `r<n>`, in order); the agent uses temporary names starting with `@` | The agent cannot invent or collide ids; sequential ids keep prompts reproducible | Low |
+| Only the caller `page` may call `api` (S407) | The log is the person's words (VB1); the context is hers alone (section 1) | Low: a later grant for agents with read tools opens it on purpose |
 | Cuts are rendered by the logic, not by an agent | What is copied is what is shown | Low |
 
 ## Not designed yet
