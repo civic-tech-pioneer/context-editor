@@ -207,10 +207,10 @@ Realises: F-PCK-*, F-VIEW-2.
 
 Order is a property of an ordering, never of a fragment.
 
-- **Ordering**: each lens keeps a list of explicitly moved fragment ids. A `move` removes the
-  entry from this list and inserts it after the named entry, or first. Unmoved fragments retain
-  their compiled order. The list is local to the lens, so a fragment can occupy different
-  positions in two cuts.
+- **Ordering**: each lens keeps a list of `{entry, after?}` moves. A new move replaces an older
+  move for the same entry. Compilation applies them after its default order, placing the entry
+  after the named member or first. Unmoved fragments retain their compiled order. The list is
+  local to the lens, so a fragment can occupy different positions in two cuts.
 - **Policy**: `{name, slots: [{slot, kinds: [kind]}]}`, for example goal,
   background, constraints, specification, task. A fragment falls into the
   first slot that lists its kind; the rest go last.

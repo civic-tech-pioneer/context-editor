@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kv;
 use crate::model::{
-    Cause, Change, Fragment, Head, Index, Lens, LensVersion, LogRow, Op, Relation, Snapshot,
+    Cause, Change, Fragment, Head, Index, Lens, LensVersion, LogRow, Op, OrderMove, Relation, Snapshot,
     Status, Utterance, Version,
 };
 
@@ -222,9 +222,8 @@ impl Fold {
             }
             Op::Move { ordering, entry, after } => {
                 if let Some(l) = self.lenses.get_mut(ordering) {
-                    l.ordering.retain(|id| id != entry);
-                    let at = after.as_ref().and_then(|id| l.ordering.iter().position(|x| x == id)).map_or(0, |i| i + 1);
-                    l.ordering.insert(at, entry.clone());
+                    l.ordering.retain(|m| &m.entry != entry);
+                    l.ordering.push(OrderMove { entry: entry.clone(), after: after.clone() });
                 }
                 (None, None)
             }

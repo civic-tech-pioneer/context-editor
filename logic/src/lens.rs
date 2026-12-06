@@ -56,14 +56,19 @@ pub fn compile(fold: &Fold, lens: &Lens) -> String {
         let ready: Vec<_> = remaining.iter().filter(|id| !fold.relations.values().any(|r| {
             comes_before(r).is_some_and(|(before, after)| after == id.as_str() && selected.contains(before) && !placed.contains(before))
         })).cloned().collect();
-        let candidates = if remaining.iter().any(|id| lens.ordering.contains(id)) || ready.is_empty() { &remaining } else { &ready }; // explicit order overrides dependency; cycles retain ties
+        let candidates = if ready.is_empty() { &remaining } else { &ready }; // cycles retain ties
         let previous_doc = ordered.last().and_then(|id| docs.get(id));
         let next = candidates.iter().min_by_key(|id| {
-            let order = lens.ordering.iter().position(|x| x == *id);
             let same = previous_doc.is_some_and(|d| Some(d) == docs.get(*id));
-            (order.map_or(1, |_| 0), order.unwrap_or(usize::MAX), !same, docs.get(*id).and_then(|d| creation.get(d)).copied().unwrap_or(usize::MAX), creation.get(*id).copied().unwrap_or(usize::MAX))
+            (!same, docs.get(*id).and_then(|d| creation.get(d)).copied().unwrap_or(usize::MAX), creation.get(*id).copied().unwrap_or(usize::MAX))
         }).unwrap().clone();
         remaining.retain(|id| id != &next); ordered.push(next);
+    }
+    for m in &lens.ordering {
+        if !selected.contains(&m.entry) { continue; }
+        ordered.retain(|id| id != &m.entry);
+        let at = m.after.as_ref().and_then(|id| ordered.iter().position(|x| x == id)).map_or(0, |i| i + 1);
+        ordered.insert(at, m.entry.clone());
     }
     ordered.into_iter().filter_map(|id| fold.fragments.get(&id).map(|f| {
         let crumb = path(&id,fold).iter().filter_map(|x| fold.fragments.get(x).map(|f| f.body().to_string())).collect::<Vec<_>>().join(" > ");
@@ -105,5 +110,8 @@ mod tests {
         let moved = compile(&f,f.lenses.get("l1").unwrap());
         assert!(moved.find("Constraint").unwrap() < moved.find("New goal").unwrap());
         assert_eq!(compile(&f,f.lenses.get("l2").unwrap()), original);
+        add(&mut f, 6, Op::Move {ordering:"l2".into(),entry:"a".into(),after:Some("b".into())});
+        let after = compile(&f,f.lenses.get("l2").unwrap());
+        assert!(after.find("Constraint").unwrap() < after.find("New goal").unwrap());
     }
 }
