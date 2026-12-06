@@ -108,8 +108,14 @@
     svg.appendChild(defs);
     for (const e of L.edges) {
       const g = el('g', { class: 'edge' + markClass(e.id), 'data-id': e.id, 'data-label': e.label }, null, true);
-      g.appendChild(el('line', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, 'marker-end': 'url(#arrow)' }, null, true));
-      const t = el('text', { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 - 3, 'text-anchor': 'middle', class: 'label' }, e.label, true);
+      if (e.cx != null) {
+        g.appendChild(el('path', { d: `M${e.x1},${e.y1} Q${e.cx},${e.cy} ${e.x2},${e.y2}`, fill: 'none', 'marker-end': 'url(#arrow)' }, null, true));
+      } else {
+        g.appendChild(el('line', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, 'marker-end': 'url(#arrow)' }, null, true));
+      }
+      const lx = e.cx != null ? e.cx : (e.x1 + e.x2) / 2;
+      const ly = e.cx != null ? (e.y1 + e.cy) / 2 + 12 : (e.y1 + e.y2) / 2 - 3;
+      const t = el('text', { x: lx, y: ly, 'text-anchor': 'middle', class: 'label' }, e.label, true);
       g.appendChild(t);
       svg.appendChild(g);
     }
