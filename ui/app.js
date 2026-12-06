@@ -62,7 +62,7 @@
     const ol = $('log');
     ol.replaceChildren();
     for (const u of snap.log) {
-      const li = el('li', { class: 'utt', 'data-seq': u.seq, 'data-state': u.state });
+      const li = el('li', { class: 'utt' + (replayAt !== null && u.seq > replayAt ? ' future' : ''), 'data-seq': u.seq, 'data-state': u.state, tabindex: 0 });
       li.appendChild(el('div', { class: 'text' }, u.text));
       let state = u.state;
       if (u.state === 'pending') state = 'translating…';
@@ -74,8 +74,12 @@
         for (const c of chips) row.appendChild(el('span', { class: 'chip' }, c.text));
         li.appendChild(row);
       }
-      li.addEventListener('mouseenter', () => { touched = CE.touches(snap, u.seq); paintTouched(); renderPanel(); });
-      li.addEventListener('mouseleave', () => { touched = null; paintTouched(); renderPanel(); });
+      const showTouches = () => { touched = replayAt !== null && u.seq > replayAt ? null : CE.touches(snap, u.seq); paintTouched(); renderPanel(); };
+      li.addEventListener('mouseenter', showTouches);
+      li.addEventListener('focus', showTouches);
+      const clearTouches = () => { touched = null; paintTouched(); renderPanel(); };
+      li.addEventListener('mouseleave', clearTouches);
+      li.addEventListener('blur', clearTouches);
       ol.appendChild(li);
     }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
@@ -181,7 +185,10 @@
       const previous = f.versions[v.n - 2];
       if (previous) {
         const diff = el('div', { class: 'vdiff' });
-        for (const part of CE.versionDiff(previous.body, v.body)) diff.appendChild(el('span', { class: part.kind }, part.text + ' '));
+        for (const part of CE.versionDiff(previous.body, v.body)) {
+          const spoken = part.kind === 'removed' ? 'Removed: ' : part.kind === 'added' ? 'Added: ' : '';
+          diff.appendChild(el('span', { class: part.kind, 'aria-label': spoken + part.text }, part.text + ' '));
+        }
         d.appendChild(diff);
       }
       d.appendChild(el('div', { class: 'vbody' }, v.body));
@@ -198,7 +205,7 @@
     const control = $('replay');
     control.max = String(snap.log.length);
     control.value = String(replayAt === null ? snap.log.length : replayAt);
-    $('replay-label').textContent = replayAt === null ? 'Present' : 'After utterance ' + replayAt;
+    $('replay-label').textContent = replayAt === null ? 'Present' : replayAt === 0 ? 'Before the first utterance' : 'After utterance ' + replayAt;
   }
 
   $('speak').addEventListener('submit', async (ev) => {

@@ -6,6 +6,7 @@
 // node tests/j1/run.mjs      exit 0 pass, 1 a failed step (named), 2 a missing prerequisite.
 // AGENT_MOCK_DIR=<agentic-harness>/mock uses that mock instead of cloning the pinned commit;
 // J1_SCREENSHOT=<file.png> saves the page at the end.
+// CHROMIUM_PATH=<path> selects a system Chromium; otherwise Playwright uses its installed browser.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { request } from 'node:http';
@@ -102,7 +103,7 @@ try {
   }
 
   say('open the page in Chromium');
-  browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
+  browser = await playwright.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const tab = await browser.newPage();
   tab.setDefaultTimeout(STEP_MS);
   await tab.goto(page.url, { waitUntil: 'domcontentloaded' });
