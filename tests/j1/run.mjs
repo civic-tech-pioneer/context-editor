@@ -1,4 +1,4 @@
-// J1 to J7's lines end to end on a served watane (design/FUNCTIONAL.md J1, J2, J3, J4, J5, J7;
+// J1 to J7's lines end to end on a served watane (design/FUNCTIONAL.md J1 to J7;
 // TECHNICAL 4, 7). Slow: it builds two
 // mods and drives Chromium; it proves what no contract test can: the real kernel route
 // (`mods:agent/sessions` linked by watane to a provider), the mod's exact prompts against the mock

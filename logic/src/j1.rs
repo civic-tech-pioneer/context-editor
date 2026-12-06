@@ -1,4 +1,4 @@
-//! The J1 fixture (design/FUNCTIONAL.md J1, TECHNICAL 4): the two lines, the answers the mock
+//! The J1 to J7 fixture (design/FUNCTIONAL.md journeys, TECHNICAL 4): the lines and answers the mock
 //! harness gives, and the exact inputs it is scripted under. `tests/j1/run.mjs` reads the JSON
 //! between the raw string's quotes; `translator::j1` checks the inputs.
 
