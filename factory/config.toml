@@ -12,6 +12,10 @@ gate = ".claude/factory/check-mod.sh"
 # The Anthropic cloud environment for cloud foremen.
 cloud_env = "env_01KZVAm2cjSpN4wbfAFeQNPD"
 
+# The Codex Cloud environment that Codex teams run in: its name in the environment picker of
+# chatgpt.com/codex. It must hold this repository.
+codex_env = "watane"
+
 # The model a Claude team runs on.
 foreman_model = "claude-opus-5-5"
 
