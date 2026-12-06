@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"call": "api.view", "returns": {"ok": {"log": [], "changes": [], "fragments": [], "relations": [], "focus": [], "pending": false}}},
+    {"call": "api.submit", "args": {"text": "   "}, "returns": {"err": "empty: say something first"}},
+    {"call": "api.submit", "args": {"text": "New project: bike sharing."}, "returns": {"ok": 1}},
+    {"call": "api.submit", "args": {"text": "Functionally, the app shows nearby bikes on a map."}, "returns": {"ok": 2}},
+    {"call": "api.settle", "returns": {"ok": false}}
+  ]
+}
