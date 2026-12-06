@@ -4,6 +4,7 @@ wit_bindgen::generate!({ path: "../wit", world: "context-editor-mod", generate_a
 #[cfg(test)]
 mod j1;
 mod kv;
+mod lens;
 mod model;
 #[cfg(test)]
 mod replay_fixture;
@@ -72,6 +73,20 @@ impl Guest for Mod {
     fn view() -> Result<wit::Snapshot, String> {
         guard(&caller())?;
         Ok(to_wit(store::snapshot()))
+    }
+
+    fn resolve(lens: String) -> Result<Vec<wit::Mark>, String> {
+        guard(&caller())?;
+        let fold = store::load_fold();
+        let chosen = fold.lenses.get(&lens).filter(|l| !l.removed).ok_or("no_lens: lens is missing or removed")?;
+        Ok(lens::marks(&fold, chosen).into_iter().map(|(id, status)| wit::Mark { id, status: status.into() }).collect())
+    }
+
+    fn compile(lens: String) -> Result<String, String> {
+        guard(&caller())?;
+        let fold = store::load_fold();
+        let chosen = fold.lenses.get(&lens).filter(|l| !l.removed).ok_or("no_lens: lens is missing or removed")?;
+        Ok(lens::compile(&fold, chosen))
     }
 }
 
@@ -252,6 +267,11 @@ fn to_wit(s: model::Snapshot) -> wit::Snapshot {
                 utt: r.utt,
             })
             .collect(),
+        lenses: s.lenses.into_iter().map(|l| wit::Lens {
+            id: l.id, versions: l.versions.into_iter().map(|v| wit::LensVersion {
+                n: v.n, stuffed: v.stuffed, follow: v.follow, blocked: v.blocked, change: v.change, utt: v.utt,
+            }).collect(), removed: l.removed,
+        }).collect(),
         focus: s.focus,
         pending: s.pending,
         question: s.question,

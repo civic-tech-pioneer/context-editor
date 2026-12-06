@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kv;
 use crate::model::{
-    Cause, Change, Fragment, Head, Index, LogRow, Op, Relation, Snapshot, Status, Utterance,
-    Version,
+    Cause, Change, Fragment, Head, Index, Lens, LensVersion, LogRow, Op, Relation, Snapshot,
+    Status, Utterance, Version,
 };
 
 /// The longest utterance, in bytes.
@@ -131,6 +131,7 @@ pub struct Fold {
     pub index: Index,
     pub fragments: BTreeMap<String, Fragment>,
     pub relations: BTreeMap<String, Relation>,
+    pub lenses: BTreeMap<String, Lens>,
 }
 
 pub fn load_fold() -> Fold {
@@ -145,7 +146,8 @@ pub fn load_fold() -> Fold {
         .iter()
         .filter_map(|id| read::<Relation>(&format!("r/{id}")).map(|r| (id.clone(), r)))
         .collect();
-    Fold { index, fragments, relations }
+    let lenses = index.lenses.iter().filter_map(|id| read::<Lens>(&format!("l/{id}")).map(|l| (id.clone(), l))).collect();
+    Fold { index, fragments, relations, lenses }
 }
 
 impl Fold {
@@ -206,8 +208,27 @@ impl Fold {
                 self.index.focus = ids.clone();
                 (None, None)
             }
-            // An ask applies nothing (its proposals wait for the answer); move and lens are E6's.
-            Op::Move { .. } | Op::Ask { .. } | Op::Lens { .. } => (None, None),
+            Op::Lens { id, stuffed, follow, blocked } => {
+                let version = LensVersion { n: self.lenses.get(id).map_or(1, |l| l.versions.len() as u32 + 1), stuffed: stuffed.clone(), follow: follow.clone(), blocked: blocked.clone(), change: change.seq, utt };
+                let removed = stuffed.is_empty() && follow.is_empty() && blocked.is_empty();
+                if let Some(l) = self.lenses.get_mut(id) {
+                    l.versions.push(version);
+                    l.removed = removed;
+                } else {
+                    self.index.lenses.push(id.clone());
+                    self.lenses.insert(id.clone(), Lens { id: id.clone(), versions: vec![version], removed, ordering: vec![] });
+                }
+                (None, None)
+            }
+            Op::Move { ordering, entry, after } => {
+                if let Some(l) = self.lenses.get_mut(ordering) {
+                    l.ordering.retain(|id| id != entry);
+                    let at = after.as_ref().and_then(|id| l.ordering.iter().position(|x| x == id)).map_or(0, |i| i + 1);
+                    l.ordering.insert(at, entry.clone());
+                }
+                (None, None)
+            }
+            Op::Ask { .. } => (None, None),
         }
     }
 
@@ -470,8 +491,35 @@ fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fol
                 Op::Focus { ids: real }
             }
             Op::Ask { .. } => return Err(at("an answer that asks holds no other op".into())),
-            Op::Move { .. } | Op::Lens { .. } => {
-                return Err(at("not built yet".into()));
+            Op::Lens { id, stuffed, follow, blocked } => {
+                let real = names.get(id).cloned().unwrap_or_else(|| id.clone());
+                if !work.lenses.contains_key(&real) {
+                    temp_ok(id, &names).map_err(at)?;
+                    if stuffed.is_empty() { return Err(at("new lens has no stuffed fragments".into())); }
+                    head.lens += 1;
+                    names.insert(id.clone(), format!("l{}", head.lens));
+                } else if work.lenses.get(&real).is_some_and(|l| l.removed) {
+                    return Err(at(format!("lens `{id}` is removed")));
+                }
+                if stuffed.len() + follow.len() + blocked.len() > MAX_OPS * 3 { return Err(at("lens lists too long".into())); }
+                let mut real_stuffed = Vec::new();
+                for id in stuffed { real_stuffed.push(frag(id, &names, &work).map_err(at)?); }
+                let mut real_blocked = Vec::new();
+                for id in blocked {
+                    if id.starts_with('@') || work.fragments.contains_key(id) { real_blocked.push(frag(id, &names, &work).map_err(at)?); }
+                    else { name_ok("blocked label", id).map_err(at)?; real_blocked.push(id.clone()); }
+                }
+                for label in follow { name_ok("follow label", label).map_err(at)?; }
+                Op::Lens { id: names.get(id).cloned().unwrap_or(real), stuffed: real_stuffed, follow: follow.clone(), blocked: real_blocked }
+            }
+            Op::Move { ordering, entry, after } => {
+                let ordering = names.get(ordering).cloned().unwrap_or_else(|| ordering.clone());
+                let lens = work.lenses.get(&ordering).filter(|l| !l.removed).ok_or_else(|| at(format!("no lens `{ordering}`")))?;
+                let entry = frag(entry, &names, &work).map_err(at)?;
+                let after = after.as_ref().map(|id| frag(id, &names, &work)).transpose().map_err(at)?;
+                if !crate::lens::members(&work, lens).contains(&entry) { return Err(at(format!("entry `{entry}` outside lens"))); }
+                if after.as_ref().is_some_and(|id| id == &entry || !crate::lens::members(&work, lens).contains(id)) { return Err(at("after is outside lens or is entry".into())); }
+                Op::Move { ordering, entry, after }
             }
         };
         // Fold into the working copy so later ops see earlier ones (seq and cause do not matter).
@@ -500,11 +548,13 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
     let mut frags = BTreeSet::new();
     let mut rels = BTreeSet::new();
     let mut gone = BTreeSet::new();
+    let mut lenses = BTreeSet::new();
     for op in ops.iter().cloned() {
         head.change += 1;
         let change = Change { seq: head.change, cause: Cause { utt }, op };
         let unrelated = matches!(&change.op, Op::Unrelate { .. });
         let (f, r) = fold.apply(&change);
+        match &change.op { Op::Lens { id, .. } => { lenses.insert(id.clone()); }, Op::Move { ordering, .. } => { lenses.insert(ordering.clone()); }, _ => {} }
         write(&format!("c/{}", change.seq), &change);
         frags.extend(f);
         if let Some(r) = r {
@@ -528,6 +578,7 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
     for id in &gone {
         kv::delete(&format!("r/{id}"));
     }
+    for id in &lenses { if let Some(l) = fold.lenses.get(id) { write(&format!("l/{id}"), l); } }
     write("view", &fold.index);
     if let Some(open) = head.ask.filter(|&a| a != utt) {
         let mut s = status(open).unwrap_or_default();
@@ -569,8 +620,9 @@ pub fn snapshot() -> Snapshot {
         fold.index.fragments.iter().filter_map(|id| fold.fragments.get(id).cloned()).collect();
     let relations =
         fold.index.relations.iter().filter_map(|id| fold.relations.get(id).cloned()).collect();
+    let lenses = fold.index.lenses.iter().filter_map(|id| fold.lenses.get(id).cloned()).collect();
     let focus = fold.index.focus.clone();
-    Snapshot { log, changes, fragments, relations, focus, pending, question: head.ask }
+    Snapshot { log, changes, fragments, relations, lenses, focus, pending, question: head.ask }
 }
 
 #[cfg(test)]
@@ -589,6 +641,25 @@ mod tests {
 
     fn fresh() {
         kv::reset();
+    }
+
+    #[test]
+    fn ac1_lens_versions_and_removal_cite_each_line() {
+        fresh();
+        append("make lens", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@a","kind":"statement","body":"A"},{"op":"lens","id":"@lens","stuffed":["@a"],"follow":["realises"],"blocked":[]}],"confidence":0.9}"#).unwrap();
+        let s = snapshot();
+        assert_eq!(s.lenses.len(), 1);
+        let id = s.lenses[0].id.clone();
+        assert_eq!(s.lenses[0].versions.len(), 1);
+        assert_eq!(s.lenses[0].versions[0].utt, 1);
+        append("change lens", 2).unwrap();
+        apply(2, &format!(r#"{{"ops":[{{"op":"lens","id":"{id}","stuffed":["f1"],"follow":[],"blocked":[]}}],"confidence":0.9}}"#)).unwrap();
+        assert_eq!(snapshot().lenses[0].versions.len(), 2);
+        append("remove lens", 3).unwrap();
+        apply(3, &format!(r#"{{"ops":[{{"op":"lens","id":"{id}","stuffed":[],"follow":[],"blocked":[]}}],"confidence":0.9}}"#)).unwrap();
+        assert!(snapshot().lenses[0].removed);
+        assert_eq!(snapshot().lenses[0].versions[2].utt, 3);
     }
 
     fn rejected(answer: &str) -> String {
@@ -671,9 +742,9 @@ mod tests {
             ("nothing like JSON".into(), "no JSON"),
             (r#"{"ops":[{"op":"teleport","id":"f1"}],"confidence":0.9}"#.into(), "closed set"),
             (r#"{"ops":[{"op":"create","id":"@x","kind":"k","body":"b","colour":"red"}],"confidence":0.9}"#.into(), "closed set"),
-            (r#"{"ops":[{"op":"move","ordering":"o","entry":"e"}],"confidence":0.9}"#.into(), "not built"),
+            (r#"{"ops":[{"op":"move","ordering":"o","entry":"e"}],"confidence":0.9}"#.into(), "no lens"),
             (r#"{"ops":[{"op":"ask","question":"q","proposals":[]}],"confidence":0.9}"#.into(), "proposes"),
-            (r#"{"ops":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}],"confidence":0.9}"#.into(), "not built"),
+            (r#"{"ops":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}],"confidence":0.9}"#.into(), "new lens has no stuffed"),
             (r#"{"ops":[{"op":"revise","id":"f99","body":"b"}],"confidence":0.9}"#.into(), "no fragment"),
             (r#"{"ops":[{"op":"relate","id":"@r","from":"@later","to":"f1","label":"x"},{"op":"create","id":"@later","kind":"k","body":"b"}],"confidence":0.9}"#.into(), "no fragment"),
             (r#"{"ops":[{"op":"create","id":"f9","kind":"k","body":"b"}],"confidence":0.9}"#.into(), "temporary name"),
@@ -794,8 +865,8 @@ mod tests {
         let cases = [
             (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"retract","id":"f99"}]}],"confidence":0.9}"#, "no fragment"),
             (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"ask","question":"r","proposals":[]}]}],"confidence":0.9}"#, "question inside"),
-            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"move","ordering":"o","entry":"e"}]}],"confidence":0.9}"#, "not built"),
-            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}]}],"confidence":0.9}"#, "not built"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"move","ordering":"o","entry":"e"}]}],"confidence":0.9}"#, "no lens"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}]}],"confidence":0.9}"#, "new lens has no stuffed"),
             (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"teleport"}]}],"confidence":0.9}"#, "closed set"),
             (r#"{"ops":[{"op":"ask","question":" ","proposals":[{"op":"retract","id":"f6"}]}],"confidence":0.9}"#, "empty question"),
             (r#"{"ops":[{"op":"retract","id":"f6"},{"op":"ask","question":"q","proposals":[{"op":"retract","id":"f6"}]}],"confidence":0.9}"#, "no other op"),
