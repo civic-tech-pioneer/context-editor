@@ -1,0 +1,12 @@
+package mods:agent@0.1.0;
+
+// Vendored from the agent kernel's world.wit (agentic-harness kernel/wasm/wit): only `offers`,
+// the one interface this mod exports.
+interface offers {                                   // a collect (W34): exported by an offering mod, imported by the kernel; `skills` (9.2) waits for its record
+  record offered-profile { name: string, description: string, profile: string }   // `profile`: a profile document (9.2), at most 64 KiB
+  profiles: func() -> list<offered-profile>;
+}
+
+world agent {
+  import offers;
+}
