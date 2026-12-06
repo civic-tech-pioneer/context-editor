@@ -27,7 +27,7 @@ lower one. `design/NOTE-*.md` and `design/LOG.md` are records, not contracts.
 | `logic/src/` | Rust: `store.rs` (log, changes, fold, the answer check), `translator.rs` (the turn), `lib.rs` (the `api`) | yes |
 | `ui/` | the page: plain script files, no library, no build step | yes |
 | `tests/*.json` | contract tests (`watane-dev test`), with `fakes` for `mods:agent/sessions` | no |
-| `tests/j1/` | J1 end to end on a served watane with the mock harness (slow) | no |
+| `tests/j1/` | J1 to J7's lines end to end on a served watane with the mock harness (slow) | no |
 | `profile/` | the companion mod `context-editor-profile` that offers the tool-less profile (TECHNICAL 4) | its own mod |
 
 Crates: only serde, serde_json and wit-bindgen at watane-dev's allowlisted versions; no build
@@ -41,7 +41,7 @@ starts with a `//!` line naming the TECHNICAL section that owns it.
 | Gate (CI's `gate` check) | `.claude/factory/check.sh <task>`: Markdown links, `watane-dev doctor`, `watane-dev test` (Rust unit tests as Wasm, `tests/*.json`) | ~1 min |
 | Page functions | `node --test 'ui/*.test.js'` | seconds |
 | Profile mod | `watane-dev test --json --dir profile` | ~30 s |
-| J1 end to end (slow) | `node tests/j1/run.mjs` (needs watane-dev, git, Node with `playwright`, Chromium): clones the agentic-harness mock at a pinned commit, runs its contract test, serves this mod linked to it, scripts the two J1 answers under the exact inputs of `logic/src/j1.rs`, and types both lines in Chromium. Slow because it builds two mods and drives a browser; only it proves the real kernel route, the exact prompts against the mock and the page landing each change. `AGENT_MOCK_DIR` uses a local mock; `J1_SCREENSHOT=<png>` keeps a picture | ~30 s |
+| J1 end to end (slow) | `node tests/j1/run.mjs` (needs watane-dev, git, Node with `playwright`, Chromium): clones the agentic-harness mock at a pinned commit, runs its contract test, serves this mod linked to it, scripts the answers of J1, J2, J3, J4 and J7's lines under the exact inputs of `logic/src/j1.rs`, and types every line in Chromium (one line's script is installed only after it failed, to retry it). Slow because it builds two mods and drives a browser; only it proves the real kernel route, the exact prompts against the mock and the page landing each change. `AGENT_MOCK_DIR` uses a local mock; `J1_SCREENSHOT=<png>` keeps a picture | ~30 s |
 
 CI runs the gate (`factory.yml`) and the three rows above (`mod-tests.yml`). A change to the
 prompt (`logic/src/translator.rs`) changes the J1 inputs: the unit test `translator::j1` fails and

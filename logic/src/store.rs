@@ -941,7 +941,8 @@ mod replay_fixture {
         let j1: Value = serde_json::from_str(crate::j1::FIXTURE).unwrap();
         let mut views = Vec::new();
         views.push(page_view(snapshot()));
-        for turn in j1["turns"].as_array().unwrap() {
+        // J1 and J2's three lines: the later turns of the fixture are J3, J4 and J7's.
+        for turn in j1["turns"].as_array().unwrap().iter().take(3) {
             let seq = append(turn["line"].as_str().unwrap(), 0).unwrap();
             apply(seq, &turn["answer"].to_string()).unwrap();
             set_status(seq, "translated", None);
