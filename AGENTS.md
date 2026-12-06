@@ -24,7 +24,7 @@ lower one. `design/NOTE-*.md` and `design/LOG.md` are records, not contracts.
 | `mod.toml`, `wit/world.wit` | the mod and its contract (`api`); imports `mods:agent/sessions` | yes |
 | `wit/deps/agent/world.wit` | the agent layer's WIT as `watane-dev add <agentic-harness>/mock` writes it | yes |
 | `wit/deps/watane-host/host.wit`, `deps.json` | watane-dev's; do not edit | yes |
-| `logic/src/` | Rust: `store.rs` (log, changes, fold, the answer check), `translator.rs` (the turn), `lib.rs` (the `api`) | yes |
+| `logic/src/` | Rust: `store.rs` (log, changes, fold, the answer check), `lens.rs` (resolve and compile), `translator.rs` (the turn), `lib.rs` (the `api`) | yes |
 | `ui/` | the page: plain script files, no library, no build step | yes |
 | `tests/*.json` | contract tests (`watane-dev test`), with `fakes` for `mods:agent/sessions` | no |
 | `tests/j1/` | J1 to J7's lines end to end on a served watane with the mock harness (slow) | no |

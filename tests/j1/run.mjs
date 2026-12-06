@@ -112,6 +112,7 @@ try {
   tab.setDefaultTimeout(STEP_MS);
   await tab.goto(page.url, { waitUntil: 'domcontentloaded' });
   await tab.waitForSelector('#say');
+  say('W-copy: write and read exact text from a served-page click');
   // W-copy: a trusted click in the served page can write to the system clipboard.
   await tab.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await tab.evaluate(() => {
@@ -257,7 +258,7 @@ try {
   await tab.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, firstCut);
   await speak(13, fx.turns[12].line);
   say('constraints first changes this cut only');
-  await tab.waitForFunction(() => document.querySelector('#cut-text')?.textContent?.startsWith('## bike sharing > Unlocking works offline.'));
+  await tab.waitForFunction(() => document.querySelector('#cut-text')?.textContent?.startsWith('## bike sharing > requirement\n\nUnlocking works offline.'));
   const movedCut = await tab.locator('#cut-text').textContent();
   expect('cut reordered', movedCut !== firstCut);
   await tab.click('#copy');

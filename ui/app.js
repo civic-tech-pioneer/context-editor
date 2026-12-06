@@ -40,18 +40,25 @@
     try {
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
-      const previousLenses = new Set((snap?.lenses || []).map((l) => l.id));
+      const previousLenses = snap && new Set((snap.lenses || []).map((l) => l.id));
       snap = next;
       const liveLenses = (snap.lenses || []).filter((l) => !l.removed);
-      const newLens = liveLenses.find((l) => !previousLenses.has(l.id));
+      const newLens = previousLenses && liveLenses.findLast((l) => !previousLenses.has(l.id));
       if (newLens) { selectedLens = newLens.id; lensPicked = false; cutText = null; cutLens = null; }
       if (selectedLens && !liveLenses.some((l) => l.id === selectedLens)) { selectedLens = null; cutText = null; cutLens = null; }
       if (!selectedLens && !lensPicked && liveLenses.length) selectedLens = liveLenses[liveLenses.length - 1].id;
       if (selectedLens) {
+        const lens = selectedLens;
         try {
-          lensMarks = new Map((await api('resolve', { lens: selectedLens })).map((m) => [m.id, m.status]));
-          if (cutLens === selectedLens) cutText = await api('compile', { lens: selectedLens });
-        } catch (e) { lensMarks = new Map(); cutText = null; cutLens = null; fail('resolve', e); }
+          const resolved = await api('resolve', { lens });
+          if (lens !== selectedLens) return;
+          lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
+          if (cutLens === lens) {
+            const text = await api('compile', { lens });
+            if (lens !== selectedLens) return;
+            cutText = text;
+          }
+        } catch (e) { if (lens === selectedLens) { lensMarks = new Map(); cutText = null; cutLens = null; fail('resolve', e); } }
       } else lensMarks = new Map();
       clearAlert('view');
       render();
@@ -186,6 +193,7 @@
       g.appendChild(el('text', { x: 10, y: 17, class: 'kind' }, f.kind, true));
       const v = f.versions.length ? f.versions[f.versions.length - 1].n : 1;
       g.appendChild(el('text', { x: n.w - 10, y: 17, 'text-anchor': 'end', class: 'badge' }, 'v' + v, true));
+      if (lensStatus) g.appendChild(el('text', { x: n.w - 45, y: 17, 'text-anchor': 'end', class: 'lens-status' }, lensStatus, true));
       wrap(f.body, 28, 3).forEach((line, i) => g.appendChild(el('text', { x: 10, y: 38 + i * 16, class: 'body' }, line, true)));
       g.addEventListener('click', () => openPanel(f.id));
       g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') openPanel(f.id); });
@@ -297,15 +305,23 @@
   $('lens').addEventListener('change', async (ev) => {
     selectedLens = ev.target.value || null; lensPicked = true; cutText = null; cutLens = null; lensMarks = new Map();
     if (selectedLens) {
-      try { lensMarks = new Map((await api('resolve', { lens: selectedLens })).map((m) => [m.id, m.status])); }
-      catch (e) { fail('resolve', e); }
+      const lens = selectedLens;
+      try {
+        const resolved = await api('resolve', { lens });
+        if (lens !== selectedLens) return;
+        lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
+      } catch (e) { if (lens === selectedLens) fail('resolve', e); }
     }
     render();
   });
   $('compile').addEventListener('click', async () => {
     if (!selectedLens || replayAt !== null) return;
-    try { cutText = await api('compile', { lens: selectedLens }); cutLens = selectedLens; clearAlert('compile'); render(); }
-    catch (e) { fail('compile', e); }
+    const lens = selectedLens;
+    try {
+      const text = await api('compile', { lens });
+      if (lens !== selectedLens || replayAt !== null) return;
+      cutText = text; cutLens = lens; clearAlert('compile'); render();
+    } catch (e) { if (lens === selectedLens) fail('compile', e); }
   });
   $('copy').addEventListener('click', async () => {
     if (cutText === null || cutLens !== selectedLens || replayAt !== null) return;

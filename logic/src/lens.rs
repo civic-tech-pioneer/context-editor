@@ -32,7 +32,8 @@ fn path<'a>(id: &'a str, fold: &'a Fold) -> Vec<String> {
     let mut seen = BTreeSet::new(); let mut ids = vec![id.to_string()]; seen.insert(id.to_string());
     let mut at = id;
     while let Some(r) = fold.relations.values().find(|r| r.label == "part-of" && r.from == at && !seen.contains(&r.to)) {
-        ids.push(r.to.clone()); seen.insert(r.to.clone()); at = &r.to;
+        if fold.fragments.get(&r.to).is_some_and(|f| !f.retracted) { ids.push(r.to.clone()); }
+        seen.insert(r.to.clone()); at = &r.to;
     }
     ids.reverse(); ids
 }
@@ -71,8 +72,15 @@ pub fn compile(fold: &Fold, lens: &Lens) -> String {
         ordered.insert(at, m.entry.clone());
     }
     ordered.into_iter().filter_map(|id| fold.fragments.get(&id).map(|f| {
-        let crumb = path(&id,fold).iter().filter_map(|x| fold.fragments.get(x).map(|f| f.body().to_string())).collect::<Vec<_>>().join(" > ");
-        format!("## {crumb}\n\n{}", f.body())
+        let mut path = path(&id,fold);
+        path.pop(); // The fragment's body appears below the heading, never inside it.
+        let mut crumb = path.iter().filter_map(|x| fold.fragments.get(x).map(|f| f.body().split_whitespace().collect::<Vec<_>>().join(" "))).collect::<Vec<_>>();
+        crumb.push(f.kind.clone());
+        let body = if f.format == "mermaid" {
+            let newline = if f.body().ends_with('\n') { "" } else { "\n" };
+            format!("```mermaid\n{}{newline}```", f.body())
+        } else { f.body().to_string() };
+        format!("## {}\n\n{body}", crumb.join(" > "))
     })).collect::<Vec<_>>().join("\n\n")
 }
 
@@ -90,6 +98,7 @@ mod tests {
         add(&mut f, 3, Op::Lens {id:"l1".into(),stuffed:vec!["g".into()],follow:vec![],blocked:vec![]});
         let text = compile(&f, f.lenses.get("l1").unwrap());
         assert!(!text.lines().next().unwrap().contains("graph TD"), "{text:?}");
+        assert_eq!(text, "## Map > diagram\n\n```mermaid\ngraph TD\n  A-->B\n```");
     }
     #[test]
     fn ac2_blocked_never_reached_or_traversed() {
@@ -114,8 +123,9 @@ mod tests {
         add(&mut f, 3, Op::Revise {id:"a".into(),body:"New goal".into()});
         for id in ["l1","l2"] { add(&mut f, 4, Op::Lens {id:id.into(),stuffed:vec!["p".into(),"d".into(),"a".into(),"b".into()],follow:vec![],blocked:vec![]}); }
         let original = compile(&f,f.lenses.get("l1").unwrap());
-        assert!(original.find("## Bikes > Functional > New goal").unwrap() < original.find("## Bikes > Functional > Constraint").unwrap());
-        assert!(original.contains("New goal")); assert!(!original.contains("\n\nGoal\n\n"));
+        assert!(original.find("New goal").unwrap() < original.find("Constraint").unwrap());
+        assert!(original.contains("## Bikes > Functional > statement\n\nNew goal"));
+        assert!(!original.contains("\n\nGoal\n\n"));
         add(&mut f, 5, Op::Move {ordering:"l1".into(),entry:"b".into(),after:None});
         let moved = compile(&f,f.lenses.get("l1").unwrap());
         assert!(moved.find("Constraint").unwrap() < moved.find("New goal").unwrap());

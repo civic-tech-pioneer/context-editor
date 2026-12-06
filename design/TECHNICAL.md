@@ -96,8 +96,7 @@ Op =
   same answer may refer to it, and the store maps it to the id it makes
   (section 4).
 
-State keys (S407: the view is split, so no value holds the whole context
-and none nears the 4 MiB limit):
+State keys (S407: the view is split, so no value holds the whole context):
 
 | Key | Holds |
 |---|---|
@@ -109,6 +108,9 @@ and none nears the 4 MiB limit):
 | `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
 | `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4); the utterance whose question is open (`ask`) |
 | `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering |
+
+Like fragment versions, cited versions accumulate in each `l/<id>` value; enough lens edits
+could eventually reach the 4 MiB per-value limit.
 
 ## 4. The translation turn
 
@@ -229,13 +231,19 @@ Compile order, in this sequence:
    container first) and realises (the realised first) as dependency labels;
    a cycle keeps its members in step 3's order.
 3. Ties: fragments of one document together, in that document's ordering
-   (F-PCK-5); then by first creation.
-4. The cut's own keys, set by `move`, override 1 to 3 (F-PCK-7).
+   (F-PCK-5); then by first creation. Kinds `vision`, `functional`,
+   `technical` and `document` count as documents for grouping.
+4. The lens's saved moves override 1 to 3 (F-PCK-7).
 
-Rendering: Markdown. Each fragment is rendered at its latest version, under a
-breadcrumb of its part-of path (`bikes > functional > map`), with no ids,
-versions or utterances (F-PCK-2, F-PCK-3). The page's copy action copies the
-same string the page shows (F-PCK-9).
+Rendering: Markdown. Each fragment is rendered at its latest version, with
+`## bikes > Functional > statement` on one line (live ancestors, then the kind), a blank
+line, then its body exactly once. Ancestor names have whitespace collapsed;
+retracted ancestors are skipped while traversal continues through them. A
+`mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
+by one blank line. No ids, versions or utterances appear (F-PCK-2, F-PCK-3).
+The page's copy action copies the same string the page shows (F-PCK-9).
+W-copy is proved in the Linux served preview with a clipboard grant; the
+packaged Mac app has not been checked.
 The page calls `api.resolve(lens)` for its membership marks and `api.compile(lens)` for the
 Markdown string. Both read the current view and a live lens; neither accepts rendered text
 from an agent. The page puts that exact string in a text node and passes it unchanged to
@@ -299,6 +307,7 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
+- Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 
 ## 10. Decisions
