@@ -38,9 +38,16 @@ fn path<'a>(id: &'a str, fold: &'a Fold) -> Vec<String> {
     ids.reverse(); ids
 }
 
+fn is_document(kind: &str) -> bool { matches!(kind, "vision" | "functional" | "technical" | "document") }
+
+/// A container's body is its title (TECHNICAL 6): its entry is the heading alone.
+fn is_container(kind: &str) -> bool { is_document(kind) || matches!(kind, "project" | "section") }
+
 fn doc(id: &str, fold: &Fold) -> String {
-    path(id, fold).into_iter().find(|x| fold.fragments.get(x).is_some_and(|f| matches!(f.kind.as_str(), "vision" | "functional" | "technical" | "document"))).unwrap_or_else(|| id.to_string())
+    path(id, fold).into_iter().find(|x| fold.fragments.get(x).is_some_and(|f| is_document(&f.kind))).unwrap_or_else(|| id.to_string())
 }
+
+fn title(body: &str) -> String { body.split_whitespace().collect::<Vec<_>>().join(" ") }
 
 fn comes_before(r: &Relation) -> Option<(&str, &str)> {
     match r.label.as_str() { "part-of" | "realises" => Some((&r.to, &r.from)), _ => None }
@@ -73,8 +80,12 @@ pub fn compile(fold: &Fold, lens: &Lens) -> String {
     }
     ordered.into_iter().filter_map(|id| fold.fragments.get(&id).map(|f| {
         let mut path = path(&id,fold);
-        path.pop(); // The fragment's body appears below the heading, never inside it.
-        let mut crumb = path.iter().filter_map(|x| fold.fragments.get(x).map(|f| f.body().split_whitespace().collect::<Vec<_>>().join(" "))).collect::<Vec<_>>();
+        path.pop(); // A body appears once: below the heading, or as a container's last name.
+        let mut crumb = path.iter().filter_map(|x| fold.fragments.get(x).map(|f| title(f.body()))).collect::<Vec<_>>();
+        if is_container(&f.kind) && f.format != "mermaid" {
+            crumb.push(title(f.body()));
+            return format!("## {}", crumb.join(" > "));
+        }
         crumb.push(f.kind.clone());
         let body = if f.format == "mermaid" {
             let newline = if f.body().ends_with('\n') { "" } else { "\n" };
@@ -109,6 +120,58 @@ mod tests {
         add(&mut f, 4, Op::Lens {id:"l1".into(),stuffed:vec!["a".into()],follow:vec!["realises".into()],blocked:vec!["b".into()]});
         let m = marks(&f, f.lenses.get("l1").unwrap());
         assert_eq!(m["a"],"stuffed"); assert_eq!(m["b"],"blocked"); assert_eq!(m["c"],"outside");
+        add(&mut f, 5, Op::Create { id:"d".into(),kind:"statement".into(),body:"d".into(),format:"text".into() });
+        add(&mut f, 5, Op::Create { id:"e".into(),kind:"statement".into(),body:"e".into(),format:"text".into() });
+        add(&mut f, 6, Op::Relate {id:"r3".into(),from:"d".into(),to:"a".into(),label:"realises".into()});
+        add(&mut f, 6, Op::Relate {id:"r4".into(),from:"e".into(),to:"d".into(),label:"realises".into()});
+        let m = marks(&f, f.lenses.get("l1").unwrap());
+        assert_eq!(m["d"],"reachable"); assert_eq!(m["e"],"reachable");
+        add(&mut f, 7, Op::Lens {id:"l1".into(),stuffed:vec!["a".into()],follow:vec!["realises".into()],blocked:vec!["realises".into()]});
+        assert_eq!(marks(&f, f.lenses.get("l1").unwrap())["d"],"outside");
+    }
+
+    #[test]
+    fn crumb_skips_retracted_parent_keeps_grandparent_and_collapses() {
+        let mut f = Fold::default();
+        add(&mut f, 1, Op::Create {id:"p".into(),kind:"project".into(),body:"Bike\n  sharing".into(),format:"text".into()});
+        add(&mut f, 1, Op::Create {id:"s".into(),kind:"section".into(),body:"Gone".into(),format:"text".into()});
+        add(&mut f, 1, Op::Create {id:"g".into(),kind:"diagram".into(),body:"graph TD\n".into(),format:"mermaid".into()});
+        add(&mut f, 2, Op::Relate {id:"r1".into(),from:"g".into(),to:"s".into(),label:"part-of".into()});
+        add(&mut f, 2, Op::Relate {id:"r2".into(),from:"s".into(),to:"p".into(),label:"part-of".into()});
+        add(&mut f, 3, Op::Retract {id:"s".into()});
+        add(&mut f, 4, Op::Lens {id:"l1".into(),stuffed:vec!["g".into()],follow:vec![],blocked:vec![]});
+        assert_eq!(compile(&f, f.lenses.get("l1").unwrap()), "## Bike sharing > diagram\n\n```mermaid\ngraph TD\n```");
+    }
+
+    // #16, deputy decision 2026-12-06: a blocked or outside ancestor still names the path, and
+    // only its name: none of its other text or its other parts enter the cut.
+    #[test]
+    fn blocked_ancestor_still_names_the_path() {
+        let mut f = Fold::default();
+        add(&mut f, 1, Op::Create {id:"g".into(),kind:"section".into(),body:"garden".into(),format:"text".into()});
+        add(&mut f, 1, Op::Create {id:"s".into(),kind:"statement".into(),body:"Tomatoes need sun.".into(),format:"text".into()});
+        add(&mut f, 1, Op::Create {id:"t".into(),kind:"statement".into(),body:"Secret plot.".into(),format:"text".into()});
+        add(&mut f, 2, Op::Relate {id:"r1".into(),from:"s".into(),to:"g".into(),label:"part-of".into()});
+        add(&mut f, 2, Op::Relate {id:"r2".into(),from:"t".into(),to:"g".into(),label:"part-of".into()});
+        add(&mut f, 3, Op::Lens {id:"l1".into(),stuffed:vec!["s".into()],follow:vec!["part-of".into()],blocked:vec!["g".into()]});
+        let m = marks(&f, f.lenses.get("l1").unwrap());
+        assert_eq!(m["g"], "blocked"); assert_eq!(m["t"], "outside");
+        assert_eq!(compile(&f, f.lenses.get("l1").unwrap()), "## garden > statement\n\nTomatoes need sun.");
+    }
+
+    // #14: a container's body is its title; its entry is one heading, so the title appears once.
+    #[test]
+    fn container_entries_are_one_heading_with_their_title_once() {
+        let mut f = Fold::default();
+        for (id,kind,body) in [("p","project","Bike\nsharing"),("d","functional","Functional"),("s","section","Map"),("a","statement","Docks show bikes.")] {
+            add(&mut f, 1, Op::Create {id:id.into(),kind:kind.into(),body:body.into(),format:"text".into()});
+        }
+        for (id,from,to) in [("r1","d","p"),("r2","s","d"),("r3","a","s")] {
+            add(&mut f, 2, Op::Relate {id:id.into(),from:from.into(),to:to.into(),label:"part-of".into()});
+        }
+        add(&mut f, 3, Op::Lens {id:"l1".into(),stuffed:vec!["p".into(),"d".into(),"s".into(),"a".into()],follow:vec![],blocked:vec![]});
+        assert_eq!(compile(&f, f.lenses.get("l1").unwrap()),
+            "## Bike sharing\n\n## Bike sharing > Functional\n\n## Bike sharing > Functional > Map\n\n## Bike sharing > Functional > Map > statement\n\nDocks show bikes.");
     }
 
     #[test]

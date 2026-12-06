@@ -31,8 +31,13 @@ fn caller() -> String {
     watane::host::caller::who()
 }
 #[cfg(test)]
+thread_local! {
+    /// The caller a unit test runs as; `page` unless a test says otherwise.
+    static CALLER: std::cell::RefCell<String> = std::cell::RefCell::new("page".into());
+}
+#[cfg(test)]
 fn caller() -> String {
-    "page".into()
+    CALLER.with(|c| c.borrow().clone())
 }
 
 fn now() -> u64 {
@@ -288,5 +293,26 @@ mod tests {
         for who in ["agent:claude", "mod:other", "host", ""] {
             assert!(guard(who).unwrap_err().starts_with("not_page"), "{who}");
         }
+    }
+
+    // #13: every export, `resolve` and `compile` included, refuses a caller other than `page`.
+    // watane-dev's contract steps cannot name a caller, so this calls the real exports here.
+    #[test]
+    fn every_export_refuses_a_caller_other_than_page() {
+        kv::reset();
+        store::apply(store::append("Bikes.", 0).unwrap(), r#"{"confidence":1,"touched":[],"ops":[{"op":"create","id":"@a","kind":"statement","body":"A","format":"text"},{"op":"lens","id":"@l","stuffed":["@a"],"follow":[],"blocked":[]}]}"#).unwrap();
+        assert!(<Mod as Guest>::resolve("l1".into()).is_ok());
+        assert!(<Mod as Guest>::compile("l1".into()).is_ok());
+        for who in ["agent:claude", "mod:other"] {
+            CALLER.with(|c| *c.borrow_mut() = who.into());
+            let refused = |r: Result<String, String>| assert!(r.unwrap_err().starts_with("not_page"), "{who}");
+            refused(<Mod as Guest>::resolve("l1".into()).map(|_| String::new()));
+            refused(<Mod as Guest>::compile("l1".into()));
+            refused(<Mod as Guest>::view().map(|_| String::new()));
+            refused(<Mod as Guest>::submit("Hi.".into()).map(|_| String::new()));
+            refused(<Mod as Guest>::settle().map(|_| String::new()));
+            refused(<Mod as Guest>::retry(1).map(|_| String::new()));
+        }
+        CALLER.with(|c| *c.borrow_mut() = "page".into());
     }
 }
