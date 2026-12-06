@@ -289,6 +289,11 @@ mod j1 {
         let s = store::snapshot();
         assert_eq!(s.fragments.len(), 7);
         assert!(s.relations.iter().any(|r| r.label == "realises" && r.to == "f4"));
-        assert_eq!(s.focus, vec!["f7".to_string()]);
+        assert_eq!(s.focus, vec!["f4".to_string()]);
+        let f4 = s.fragments.iter().find(|f| f.id == "f4").expect("vision statement");
+        assert_eq!(f4.versions.len(), 2);
+        assert_eq!(f4.versions[0].utt, 1);
+        assert_eq!(f4.versions[1].utt, 3);
+        assert_eq!(f4.body(), "Anyone unlocks a bike in thirty seconds.");
     }
 }
