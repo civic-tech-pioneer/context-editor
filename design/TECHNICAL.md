@@ -122,9 +122,33 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    (F-TRN-5).
 
 A translation in progress is the utterance in state `pending` (F-TRN-7).
-The kernel streams the turn's entries back to the logic; the turn ends at
-the kernel's end-of-turn entry, whose final text is the answer (assumed:
-agentic-harness design, section 9.4).
+The turn's entries are read back from the kernel; the turn ends at the
+first `turn` entry in state `idle` after the turn's first entry, and the
+answer is the text blocks of the agent `message` entries before it
+(agentic-harness design, section 9.4).
+
+No call waits for a turn (S407). `submit` appends the utterance, queues it,
+and starts its turn when none runs: `sessions.start` for the context's
+first turn (key `context-editor:utt:<seq>`, profile `context-editor`,
+overlay `{}`), `say` on the same session after that; `head` keeps the
+session and the turn's first entry. `settle` reads the entries; while the
+turn runs it changes nothing; once it ended it applies the answer (or
+marks the cause), and starts the next queued utterance's turn, so each
+turn sees the changes of the one before. The page calls `settle` about
+once a second while an utterance is pending. Turns run one at a time.
+
+Causes, in the person's words: "no agent allowed: <reason>" (`start`
+refused), "the agent layer refused: <error>", "the agent failed: <error>"
+(`idle {failed}`), "the answer could not be read: …", "the answer broke a
+rule: …" (step 3), "the agent was unsure" (below 0.7, until asking is
+built, E4).
+
+The profile: a tool-less `context-editor` profile, offered by the
+companion mod `context-editor-profile` (`profile/`), since a mod that
+answers the kernel's `offers` collect cannot also call the kernel (a
+collect link is a cycle edge, W34). The instructions travel in the turn's
+input, composed by the mod, with the context and the line as JSON data
+after them.
 
 ## 5. Lenses
 

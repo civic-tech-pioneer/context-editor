@@ -3,9 +3,9 @@ package mods:context-editor@0.1.0;
 /// The calls of the context editor (design/TECHNICAL.md 2, 3, 7). Only the person's own page may
 /// call them (TECHNICAL 9): an agent or another mod cannot speak in her name or read her context.
 interface api {
-  /// One utterance with its translation state, its cause when untranslated, and the numbers of
-  /// the changes it caused.
-  record utterance { seq: u64, at: u64, text: string, state: string, cause: option<string>, changes: list<u64> }
+  /// One utterance (its submit time stays in storage) with its translation state, its cause
+  /// when untranslated, and the numbers of the changes it caused.
+  record utterance { seq: u64, text: string, state: string, cause: option<string>, changes: list<u64> }
   /// One change: the utterance it cites and its op as JSON, with store ids.
   record change { seq: u64, utt: u64, op: string }
   /// One version of a fragment's body and the utterance behind it.
