@@ -91,3 +91,5 @@ svg { display: block; }
 .card .lens-status { fill: var(--dim); font-size: 10px; font-weight: 600; }
 #cut { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 12px; }
 #cut pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }
+#lens-note { color: var(--dim); font-size: 12px; }
+.vdiff ins { text-decoration: none; }
