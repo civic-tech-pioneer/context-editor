@@ -20,8 +20,12 @@ pub const MAX_NAME: usize = 64;
 pub const MAX_BODY: usize = 16 * 1024;
 /// The most ops in one answer.
 pub const MAX_OPS: usize = 64;
-/// Below this confidence an answer is not applied (TECHNICAL 4 step 4; asking is E4's).
+/// Below this confidence an answer is not applied: its ops become proposals (TECHNICAL 4 step 4).
 pub const MIN_CONFIDENCE: f64 = 0.7;
+/// The longest question, in bytes.
+pub const MAX_QUESTION: usize = 1024;
+/// The question of an answer whose confidence was too low to apply it.
+pub const UNSURE_QUESTION: &str = "Did I read this right?";
 
 fn read<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> {
     kv::get(key).and_then(|b| serde_json::from_slice(&b).ok())
@@ -68,10 +72,46 @@ pub fn append(text: &str, at: u64) -> Result<u64, String> {
     Ok(seq)
 }
 
-/// Overwrites an utterance's status; the utterance itself never changes (F-LOG-2).
+/// Overwrites an utterance's state and cause, keeping what else its status holds; the utterance
+/// itself never changes (F-LOG-2).
 pub fn set_status(utt: u64, state: &str, cause: Option<&str>) {
-    let cause = cause.map(|c| clip(c, 400));
-    write(&format!("s/{utt}"), &Status { utt, state: state.into(), cause });
+    let mut s = status(utt).unwrap_or_default();
+    s.utt = utt;
+    s.state = state.into();
+    s.cause = cause.map(|c| clip(c, 400));
+    write(&format!("s/{utt}"), &s);
+}
+
+/// Turns an untranslated utterance back to pending for another try (F-TRN-6). The caller queues it.
+pub fn retry(seq: u64) -> Result<(), String> {
+    if utterance(seq).is_none() {
+        return Err(format!("no_utterance: there is no line {seq}"));
+    }
+    let mut s = status(seq).unwrap_or_default();
+    if s.state != "untranslated" {
+        return Err(format!(
+            "not_untranslated: line {seq} is {}; only an untranslated line can be retried",
+            s.state
+        ));
+    }
+    s.utt = seq;
+    s.state = "pending".into();
+    s.cause = None;
+    s.tries += 1;
+    write(&format!("s/{seq}"), &s);
+    Ok(())
+}
+
+/// The open question: the utterance that asked, its question and its proposals (TECHNICAL 4 step 5).
+pub fn open_question() -> Option<(u64, String, Vec<serde_json::Value>)> {
+    let head = load_head();
+    let utt = head.ask?;
+    (1..=head.change).rev().find_map(|seq| match read::<Change>(&format!("c/{seq}")) {
+        Some(Change { cause, op: Op::Ask { question, proposals }, .. }) if cause.utt == utt => {
+            Some((utt, question, proposals))
+        }
+        _ => None,
+    })
 }
 
 fn clip(text: &str, max: usize) -> String {
@@ -166,7 +206,7 @@ impl Fold {
                 self.index.focus = ids.clone();
                 (None, None)
             }
-            // Refused by `check` in this slice; folding them changes nothing.
+            // An ask applies nothing (its proposals wait for the answer); move and lens are E6's.
             Op::Move { .. } | Op::Ask { .. } | Op::Lens { .. } => (None, None),
         }
     }
@@ -263,24 +303,118 @@ fn temp_ok(id: &str, names: &BTreeMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks an answer against the fold and maps its temporary names to new store ids. Returns the
-/// ops as they will be stored and the head with the ids it took; writes nothing (TECHNICAL 4
-/// step 3: any failure rejects the whole answer).
-pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head), String> {
+/// A checked answer: the ops as they will be stored, the head with the ids they took, and the
+/// existing fragments the answer says the line is about.
+#[derive(Debug)]
+pub struct Checked {
+    pub ops: Vec<Op>,
+    pub head: Head,
+    pub touched: Vec<String>,
+}
+
+/// Checks an answer against the fold and maps its temporary names to new store ids; writes nothing
+/// (TECHNICAL 4 step 3: any failure rejects the whole answer). An answer that asks, or one below
+/// `MIN_CONFIDENCE`, becomes one `ask` change whose proposals are checked but not applied (step 4).
+pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<Checked, String> {
     if !(0.0..=1.0).contains(&answer.confidence) {
         return Err(format!("confidence {} is outside 0..1", answer.confidence));
     }
-    if answer.confidence < MIN_CONFIDENCE {
-        return Err(format!(
-            "the agent was unsure (confidence {:.2}); asking is not built yet",
-            answer.confidence
-        ));
+    let mut touched = Vec::new();
+    for id in &answer.touched {
+        if !fold.fragments.contains_key(id) && !answer_creates(answer, id) {
+            return Err(format!("touched: no fragment `{id}`"));
+        }
+        if !touched.contains(id) {
+            touched.push(id.clone());
+        }
     }
+    let asking = answer.ops.iter().any(|o| matches!(o, Op::Ask { .. }));
+    if asking || answer.confidence < MIN_CONFIDENCE {
+        let ask = if asking {
+            match answer.ops.as_slice() {
+                [Op::Ask { question, proposals }] => ask(question, proposals, fold, head),
+                _ => Err("an answer that asks holds no other op".into()),
+            }
+            .map_err(|e| format!("op 1 (ask): {e}"))?
+        } else if answer.ops.is_empty() {
+            return Err(format!(
+                "the agent was unsure (confidence {:.2}) and proposed nothing",
+                answer.confidence
+            ));
+        } else {
+            let proposals: Vec<serde_json::Value> =
+                answer.ops.iter().filter_map(|o| serde_json::to_value(o).ok()).collect();
+            ask(UNSURE_QUESTION, &proposals, fold, head)?
+        };
+        // Only existing fragments: a temporary name stays a proposal's.
+        touched.retain(|id| fold.fragments.contains_key(id));
+        return Ok(Checked { ops: vec![ask], head: head.clone(), touched });
+    }
+    let (mut out, head, work, names) = check_ops(&answer.ops, fold, head)?;
+    let touched: Vec<String> =
+        touched.iter().map(|id| names.get(id).cloned().unwrap_or_else(|| id.clone())).collect();
+    // F-FOC-2: an answer that starts something new moves the focus to it. F-FOC-3: one that only
+    // concerns fragments outside the focus moves the focus to them.
+    let has_focus = out.iter().any(|o| matches!(o, Op::Focus { .. }));
+    let last_created = out.iter().rev().find_map(|o| match o {
+        Op::Create { id, .. } if work.live(id) => Some(id.clone()),
+        _ => None,
+    });
+    if !has_focus {
+        if let Some(id) = last_created {
+            out.push(Op::Focus { ids: vec![id] });
+        } else {
+            let about: Vec<String> = touched.iter().filter(|id| work.live(id)).cloned().collect();
+            if !about.is_empty() && about != work.index.focus {
+                out.push(Op::Focus { ids: about });
+            }
+        }
+    }
+    Ok(Checked { ops: out, head, touched })
+}
+
+fn answer_creates(answer: &Answer, id: &str) -> bool {
+    answer.ops.iter().any(|o| matches!(o, Op::Create { id: new, .. } if new == id))
+}
+
+/// One `ask` op as it is stored: the question and its proposals, each checked against the fold as
+/// if applied in order, and kept as written (existing ids and temporary names).
+fn ask(question: &str, proposals: &[serde_json::Value], fold: &Fold, head: &Head) -> Result<Op, String> {
+    if question.trim().is_empty() {
+        return Err("empty question".into());
+    }
+    if question.len() > MAX_QUESTION {
+        return Err(format!("question over {MAX_QUESTION} bytes"));
+    }
+    if proposals.is_empty() {
+        return Err("an ask proposes at least one change".into());
+    }
+    if proposals.len() > MAX_OPS {
+        return Err(format!("more than {MAX_OPS} proposals"));
+    }
+    let mut ops = Vec::with_capacity(proposals.len());
+    for (i, value) in proposals.iter().enumerate() {
+        let op: Op = serde_json::from_value(value.clone())
+            .map_err(|e| format!("proposal {}: not an op of the closed set: {e}", i + 1))?;
+        if matches!(op, Op::Ask { .. }) {
+            return Err(format!("proposal {}: a question inside a question", i + 1));
+        }
+        ops.push(op);
+    }
+    check_ops(&ops, fold, head).map_err(|e| format!("proposal {e}"))?;
+    let proposals = ops.iter().filter_map(|o| serde_json::to_value(o).ok()).collect();
+    Ok(Op::Ask { question: question.to_string(), proposals })
+}
+
+type Names = BTreeMap<String, String>;
+
+/// Checks ops in order against a working copy of the fold, mapping temporary names to store ids.
+fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fold, Names), String> {
     let mut head = head.clone();
     let mut work = fold.clone();
     // Temporary name to store id, for fragments and relations alike.
     let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut out = Vec::with_capacity(answer.ops.len());
+    let mut out = Vec::with_capacity(ops.len());
     let frag = |id: &str, names: &BTreeMap<String, String>, work: &Fold| -> Result<String, String> {
         let real = names.get(id).cloned().unwrap_or_else(|| id.to_string());
         if !work.fragments.contains_key(&real) {
@@ -291,7 +425,7 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head
         }
         Ok(real)
     };
-    for (i, op) in answer.ops.iter().enumerate() {
+    for (i, op) in ops.iter().enumerate() {
         let at = |e: String| format!("op {} ({}): {e}", i + 1, op.name());
         let stored = match op {
             Op::Create { id, kind, body, format } => {
@@ -342,7 +476,8 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head
                 }
                 Op::Focus { ids: real }
             }
-            Op::Move { .. } | Op::Ask { .. } | Op::Lens { .. } => {
+            Op::Ask { .. } => return Err(at("an answer that asks holds no other op".into())),
+            Op::Move { .. } | Op::Lens { .. } => {
                 return Err(at("not built yet".into()));
             }
         };
@@ -350,29 +485,14 @@ pub fn check(answer: &Answer, fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head
         work.apply(&Change { seq: 0, cause: Cause { utt: 0 }, op: stored.clone() });
         out.push(stored);
     }
-    let mut seen = BTreeSet::new();
-    for id in &answer.touched {
-        let real = names.get(id).cloned().unwrap_or_else(|| id.clone());
-        if !fold.fragments.contains_key(&real) && !names.contains_key(id) {
-            return Err(format!("touched: no fragment `{id}`"));
-        }
-        seen.insert(real);
-    }
-    // F-FOC-2: an answer that starts something new moves the focus to it.
-    let has_focus = out.iter().any(|o| matches!(o, Op::Focus { .. }));
-    let last_created = out.iter().rev().find_map(|o| match o {
-        Op::Create { id, .. } if work.live(id) => Some(id.clone()),
-        _ => None,
-    });
-    if let (false, Some(id)) = (has_focus, last_created) {
-        out.push(Op::Focus { ids: vec![id] });
-    }
-    Ok((out, head))
+    Ok((out, head, work, names))
 }
 
-/// Applies an agent answer for an utterance: checks it, then appends its changes and updates the
-/// fold. Returns the number of changes. On an error nothing is written; the caller sets the
-/// utterance's status.
+/// Applies an agent answer for an utterance: checks it, then appends its changes, updates the fold,
+/// and sets the utterance's status (`translated`, or `asked` when the answer asks), with the
+/// fragments it is about. An applied answer closes the open question of an earlier utterance
+/// (F-TRN-5); an ask replaces it. Returns the number of changes. On an error nothing is written;
+/// the caller sets the utterance's status.
 pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
     if utterance(utt).is_none() {
         return Err(format!("no utterance {utt}"));
@@ -382,7 +502,8 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
         if e.starts_with("op ") { e } else { format!("could not read: {e}") }
     })?;
     let mut fold = load_fold();
-    let (ops, mut head) = check(&parsed, &fold, &load_head())?;
+    let Checked { ops, mut head, touched } = check(&parsed, &fold, &load_head())?;
+    let asked = matches!(ops.first(), Some(Op::Ask { .. }));
     let mut frags = BTreeSet::new();
     let mut rels = BTreeSet::new();
     let mut gone = BTreeSet::new();
@@ -415,7 +536,19 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
         kv::delete(&format!("r/{id}"));
     }
     write("view", &fold.index);
+    if let Some(open) = head.ask.filter(|&a| a != utt) {
+        let mut s = status(open).unwrap_or_default();
+        s.answered = Some(utt);
+        write(&format!("s/{open}"), &s);
+    }
+    head.ask = asked.then_some(utt);
     save_head(&head);
+    let mut s = status(utt).unwrap_or_default();
+    s.utt = utt;
+    s.state = if asked { "asked" } else { "translated" }.into();
+    s.cause = None;
+    s.touched = touched;
+    write(&format!("s/{utt}"), &s);
     Ok(ops.len())
 }
 
@@ -433,7 +566,8 @@ pub fn snapshot() -> Snapshot {
     let mut pending = false;
     for seq in 1..=head.utt {
         let Some(utterance) = utterance(seq) else { continue };
-        let status = status(seq).unwrap_or(Status { utt: seq, state: "pending".into(), cause: None });
+        let status = status(seq)
+            .unwrap_or(Status { utt: seq, state: "pending".into(), ..Status::default() });
         pending |= status.state == "pending";
         let caused = changes.iter().filter(|c| c.cause.utt == seq).map(|c| c.seq).collect();
         log.push(LogRow { utterance, status, changes: caused });
@@ -442,7 +576,8 @@ pub fn snapshot() -> Snapshot {
         fold.index.fragments.iter().filter_map(|id| fold.fragments.get(id).cloned()).collect();
     let relations =
         fold.index.relations.iter().filter_map(|id| fold.relations.get(id).cloned()).collect();
-    Snapshot { log, changes, fragments, relations, focus: fold.index.focus.clone(), pending }
+    let focus = fold.index.focus.clone();
+    Snapshot { log, changes, fragments, relations, focus, pending, question: head.ask }
 }
 
 #[cfg(test)]
@@ -519,7 +654,8 @@ mod tests {
         assert_eq!(s.relations.len(), 3);
         assert_eq!(s.focus, vec!["f4".to_string()]);
         assert_eq!(s.log[0].changes, (1..=8).collect::<Vec<u64>>());
-        assert!(s.pending, "the status is the caller's to set");
+        assert!(!s.pending, "apply marks the utterance translated");
+        assert_eq!(s.log[0].status.state, "translated");
         // The view is split over keys: no key holds every fragment.
         assert!(kv::get("f/f4").is_some());
         let index: Index = read("view").expect("view");
@@ -543,7 +679,7 @@ mod tests {
             (r#"{"ops":[{"op":"teleport","id":"f1"}],"confidence":0.9}"#.into(), "closed set"),
             (r#"{"ops":[{"op":"create","id":"@x","kind":"k","body":"b","colour":"red"}],"confidence":0.9}"#.into(), "closed set"),
             (r#"{"ops":[{"op":"move","ordering":"o","entry":"e"}],"confidence":0.9}"#.into(), "not built"),
-            (r#"{"ops":[{"op":"ask","question":"q","proposals":[]}],"confidence":0.9}"#.into(), "not built"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[]}],"confidence":0.9}"#.into(), "proposes"),
             (r#"{"ops":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}],"confidence":0.9}"#.into(), "not built"),
             (r#"{"ops":[{"op":"revise","id":"f99","body":"b"}],"confidence":0.9}"#.into(), "no fragment"),
             (r#"{"ops":[{"op":"relate","id":"@r","from":"@later","to":"f1","label":"x"},{"op":"create","id":"@later","kind":"k","body":"b"}],"confidence":0.9}"#.into(), "no fragment"),
@@ -619,6 +755,159 @@ mod tests {
         assert!(parse("Here it is: {\"ops\":[],\"confidence\":0.9}").is_err());
         assert!(parse("{\"ops\":[],\"confidence\":1} {\"ops\":[],\"confidence\":1}").is_err());
         assert!(parse("```json\n{\"ops\":[],\"confidence\":1}\n``` and more").is_err());
+    }
+
+    /// J1's first line, then two map statements under one section (f5 section, f6, f7).
+    fn two_maps() {
+        fresh();
+        append("line", 1).expect("append");
+        apply(1, J1_FIRST).expect("apply");
+        append("maps", 2).expect("append");
+        apply(2, r#"{"ops":[{"op":"create","id":"@m","kind":"section","body":"Map"},
+          {"op":"create","id":"@a","kind":"statement","body":"The app shows nearby bikes on a map."},
+          {"op":"create","id":"@b","kind":"statement","body":"The map shows where bikes can be parked."},
+          {"op":"focus","ids":["@b"]}],"confidence":0.9}"#).expect("apply");
+    }
+
+    const DROP: &str = r#"{"ops":[{"op":"ask","question":"Which map statement?","proposals":[{"op":"retract","id":"f6"},{"op":"retract","id":"f7"}]}],"confidence":0.5,"touched":["f6","f7"]}"#;
+
+    #[test]
+    fn ac1_an_ask_applies_nothing_but_the_question() {
+        two_maps();
+        append("drop the map thing", 3).expect("append");
+        let before = snapshot();
+        assert_eq!(apply(3, DROP), Ok(1));
+        let s = snapshot();
+        assert_eq!((s.fragments.clone(), s.relations.clone(), s.focus.clone()), (before.fragments, before.relations, before.focus));
+        let c = s.changes.last().expect("the ask");
+        assert_eq!(c.cause, Cause { utt: 3 });
+        assert_eq!(c.op, Op::Ask {
+            question: "Which map statement?".into(),
+            proposals: vec![serde_json::json!({"op":"retract","id":"f6"}), serde_json::json!({"op":"retract","id":"f7"})],
+        });
+        let st = status(3).expect("status");
+        assert_eq!((st.state.as_str(), st.touched.clone()), ("asked", vec!["f6".to_string(), "f7".to_string()]));
+        assert_eq!(s.question, Some(3));
+        assert!(!s.pending);
+        let (utt, q, proposals) = open_question().expect("open");
+        assert_eq!((utt, q.as_str(), proposals.len()), (3, "Which map statement?", 2));
+    }
+
+    #[test]
+    fn ac2_a_bad_ask_rejects_the_whole_answer() {
+        two_maps();
+        append("drop", 3).expect("append");
+        let cases = [
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"retract","id":"f99"}]}],"confidence":0.9}"#, "no fragment"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"ask","question":"r","proposals":[]}]}],"confidence":0.9}"#, "question inside"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"move","ordering":"o","entry":"e"}]}],"confidence":0.9}"#, "not built"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"lens","id":"@l","stuffed":[],"follow":[],"blocked":[]}]}],"confidence":0.9}"#, "not built"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"teleport"}]}],"confidence":0.9}"#, "closed set"),
+            (r#"{"ops":[{"op":"ask","question":" ","proposals":[{"op":"retract","id":"f6"}]}],"confidence":0.9}"#, "empty question"),
+            (r#"{"ops":[{"op":"retract","id":"f6"},{"op":"ask","question":"q","proposals":[{"op":"retract","id":"f6"}]}],"confidence":0.9}"#, "no other op"),
+            (r#"{"ops":[{"op":"ask","question":"q","proposals":[{"op":"retract","id":"f6"}]},{"op":"retract","id":"f7"}],"confidence":0.9}"#, "no other op"),
+        ];
+        for (answer, want) in cases {
+            let before = kv::dump();
+            let err = apply(3, answer).expect_err(answer);
+            assert_eq!(kv::dump(), before, "{answer}");
+            assert!(err.contains(want), "{answer}: got `{err}`, want `{want}`");
+        }
+    }
+
+    #[test]
+    fn ac3_an_unsure_answer_becomes_a_question() {
+        two_maps();
+        append("drop the map thing", 3).expect("append");
+        assert_eq!(apply(3, r#"{"ops":[{"op":"retract","id":"f6"}],"confidence":0.4}"#), Ok(1));
+        let s = snapshot();
+        assert_eq!(s.changes.last().map(|c| c.op.clone()), Some(Op::Ask {
+            question: UNSURE_QUESTION.into(),
+            proposals: vec![serde_json::json!({"op":"retract","id":"f6"})],
+        }));
+        assert!(!s.fragments.iter().any(|f| f.retracted));
+        append("hm", 4).expect("append");
+        let before = kv::dump();
+        assert!(apply(4, r#"{"ops":[],"confidence":0.4}"#).unwrap_err().contains("unsure"));
+        assert_eq!(kv::dump(), before);
+    }
+
+    #[test]
+    fn ac4_the_next_answer_settles_the_question() {
+        two_maps();
+        append("drop the map thing", 3).expect("append");
+        apply(3, DROP).expect("ask");
+        // A failed answer leaves it open.
+        append("only the parking one", 4).expect("append");
+        assert!(apply(4, "not JSON").is_err());
+        assert_eq!(snapshot().question, Some(3));
+        apply(4, r#"{"ops":[{"op":"retract","id":"f7"}],"confidence":0.9,"touched":["f7"]}"#).expect("answer");
+        let s = snapshot();
+        assert_eq!(s.question, None);
+        assert_eq!(status(3).and_then(|st| st.answered), Some(4));
+        assert_eq!(status(3).map(|st| st.state), Some("asked".into()));
+        let f7 = s.fragments.iter().find(|f| f.id == "f7").expect("f7 stays in its history");
+        assert!(f7.retracted);
+        assert!(!s.fragments.iter().find(|f| f.id == "f6").expect("f6").retracted);
+        let last = s.changes.last().expect("retract");
+        assert_eq!((last.cause.utt, &last.op), (4, &Op::Retract { id: "f7".into() }));
+        assert!(s.changes.iter().filter(|c| c.cause.utt == 3).all(|c| matches!(c.op, Op::Ask { .. })));
+        // An answer with no ops settles it too; a new ask replaces an open one.
+        append("drop the map thing", 5).expect("append");
+        apply(5, DROP.replace(r#",{"op":"retract","id":"f7"}"#, "").as_str()).expect("ask");
+        append("ask again", 6).expect("append");
+        apply(6, DROP.replace(r#",{"op":"retract","id":"f7"}"#, "").as_str()).expect("ask again");
+        assert_eq!((status(5).and_then(|s| s.answered), snapshot().question), (Some(6), Some(6)));
+        append("never mind", 7).expect("append");
+        assert_eq!(apply(7, r#"{"ops":[],"confidence":0.9}"#), Ok(0));
+        assert_eq!((status(6).and_then(|s| s.answered), snapshot().question), (Some(7), None));
+    }
+
+    #[test]
+    fn ac5_touched_fragments_outside_the_focus_take_it() {
+        two_maps();
+        assert_eq!(snapshot().focus, vec!["f7".to_string()]);
+        append("back to the bikes", 3).expect("append");
+        assert_eq!(apply(3, r#"{"ops":[],"confidence":0.9,"touched":["f1"]}"#), Ok(1));
+        let s = snapshot();
+        assert_eq!(s.focus, vec!["f1".to_string()]);
+        assert_eq!(s.changes.last().map(|c| (c.cause.utt, c.op.clone())), Some((3, Op::Focus { ids: vec!["f1".into()] })));
+        assert_eq!(status(3).map(|st| st.touched), Some(vec!["f1".to_string()]));
+        append("the bikes again", 4).expect("append");
+        assert_eq!(apply(4, r#"{"ops":[],"confidence":0.9,"touched":["f1"]}"#), Ok(0));
+        // An explicit focus wins; a retracted touched fragment is not focused.
+        append("x", 5).expect("append");
+        assert_eq!(apply(5, r#"{"ops":[{"op":"retract","id":"f6"}],"confidence":0.9,"touched":["f6"]}"#), Ok(1));
+        assert_eq!(snapshot().focus, vec!["f1".to_string()]);
+    }
+
+    #[test]
+    fn ac6_retry_requeues_only_an_untranslated_line() {
+        fresh();
+        append("line", 1).expect("append");
+        let before = kv::dump();
+        assert!(retry(1).unwrap_err().starts_with("not_untranslated"));
+        assert!(retry(9).unwrap_err().starts_with("no_utterance"));
+        assert_eq!(kv::dump(), before);
+        set_status(1, "untranslated", Some("the agent failed: x"));
+        retry(1).expect("retry");
+        let st = status(1).expect("status");
+        assert_eq!((st.state.as_str(), st.cause, st.tries), ("pending", None, 1));
+        set_status(1, "untranslated", Some("again"));
+        retry(1).expect("retry");
+        assert_eq!(status(1).map(|s| s.tries), Some(2));
+    }
+
+    #[test]
+    fn ac7_older_records_still_read() {
+        fresh();
+        kv::put("s/1", br#"{"utt":1,"state":"translated"}"#);
+        kv::put("head", br#"{"utt":1,"change":0,"frag":0,"rel":0,"session":null,"turn":null,"queue":[]}"#);
+        assert_eq!(status(1), Some(Status { utt: 1, state: "translated".into(), ..Status::default() }));
+        assert_eq!(load_head().ask, None);
+        // A new status record without the new fields is written as before.
+        set_status(1, "translated", None);
+        assert_eq!(kv::get("s/1").map(|b| String::from_utf8(b).unwrap()), Some(r#"{"utt":1,"state":"translated"}"#.to_string()));
     }
 }
 

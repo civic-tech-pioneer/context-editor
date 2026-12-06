@@ -52,7 +52,8 @@ may replace it if size matters).
 
 ```
 Utterance { seq: u64, at: ms, text: string }
-Status    { utt: u64, state: "pending" | "translated" | "asked" | "untranslated", cause?: string }
+Status    { utt: u64, state: "pending" | "translated" | "asked" | "untranslated", cause?: string,
+            touched?: [id], answered?: u64, tries?: u32 }
 Change    { seq: u64, cause: { utt: u64 } | { gesture: Gesture }, op: Op }
 Gesture   { at: ms, what: "drag", target: id }
 Op =
@@ -74,7 +75,19 @@ Op =
   whose utterance does not exist, and accepts a gesture only for `move`
   (assumed: dragging is the first gesture).
 - An utterance never changes (F-LOG-2). Its translation status is a
-  separate record under its own key, which the store overwrites.
+  separate record under its own key, which the store overwrites. It also
+  holds the existing fragments the answer said the line is about
+  (`touched`, F-FOC-4), for an `asked` utterance the utterance that
+  answered its question (`answered`), and the retries so far (`tries`)
+  (S409).
+- An `ask` change applies nothing: it holds the question and its proposals,
+  each checked against the view as if applied in order and kept as the agent
+  wrote them (existing ids, temporary names). The fold skips it (S409).
+- Taught vocabulary (F-REL-3) is no new record: a label or kind the person
+  teaches is a fragment of kind `label` or `kind` whose body is
+  `<name>: <how to use it>`, made by an ordinary `create` that cites the
+  teaching utterance; it shows, versions and retracts like any fragment, and
+  every later turn carries the live ones (section 4) (S409).
 - Ids are made by the store, never by the agent: `f<n>` for fragments and
   `r<n>` for relations, numbered in order (S407: sequential, so the same
   context and line give the same prompt, which scripted tests and replay
@@ -94,7 +107,7 @@ and none nears the 4 MiB limit):
 | `f/<id>` | one fragment: kind, format, its versions (body, change, utterance), retracted |
 | `r/<id>` | one relation: from, to, label, the change and utterance that made it |
 | `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
-| `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4) |
+| `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4); the utterance whose question is open (`ask`) |
 
 ## 4. The translation turn
 
@@ -102,26 +115,40 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
 
 1. Gather: the focus fragments, their neighbours one relation away, the
    fragments whose text shares words with the utterance, the last five
-   utterances, the open question if any, the labels and kinds in use, and
-   the preset. Under 300 fragments the whole view is sent instead
-   (assumed). No embeddings.
+   utterances, the open question if any, the labels and kinds in use, the
+   taught labels and kinds (always, also in a narrowed view), and the
+   preset. Under 300 fragments the whole view is sent instead (assumed).
+   No embeddings.
 2. Ask: one kernel session per context, `say` with the gathered context and
    the utterance as data, and an instruction to answer with one JSON
    document `{ops: [Op], confidence: 0..1, touched: [id]}` and nothing else.
-   `touched` names existing fragments the utterance concerns (F-FOC-4).
+   `touched` names existing fragments the utterance concerns (F-FOC-4); the
+   store keeps it in the utterance's status, and when the answer neither
+   creates a fragment nor moves the focus, it moves the focus to the live
+   touched fragments if they are not the focus already (F-FOC-3, S409).
 3. Validate (the store): the answer parses; every op is of the closed set;
    every referenced id exists or is a temporary name created in the same
    answer; no op touches a retracted fragment except to read it. Any
    failure rejects the whole answer, and the utterance becomes
    `untranslated` with the cause (F-TRN-6).
 4. Apply: at confidence 0.7 or more (assumed) and without an `ask`, the
-   changes are appended in one call. Otherwise the `ask` is stored with its
-   proposals, and the page draws them as proposals.
+   changes are appended in one call. Otherwise one `ask` change is stored
+   with its proposals, the utterance becomes `asked`, and the page draws
+   them as proposals. An answer with an `ask` holds no other op (one
+   question per utterance), and an ask proposes at least one change; an
+   answer below 0.7 without one becomes the ask "Did I read this right?"
+   over its ops, or "the agent was unsure" when it has none (S409).
 5. The next utterance's turn receives the open question and its proposals,
    and its answer may contain them, changed or not, or none of them
-   (F-TRN-5).
+   (F-TRN-5). The next answer the store applies closes the question, even
+   one with no ops: the asking utterance records it as `answered`, and its
+   changes cite the answering utterance, never the asking one. A failed
+   answer leaves the question open; a new ask replaces it (S409).
 
 A translation in progress is the utterance in state `pending` (F-TRN-7).
+Retry (F-TRN-6): `retry` turns an `untranslated` utterance back to
+`pending` and queues it; its turn's key is `context-editor:utt:<seq>:<tries>`
+so the kernel starts a new turn instead of returning the failed one (S409).
 The turn's entries are read back from the kernel; the turn ends at the
 first `turn` entry in state `idle` after the turn's first entry, and the
 answer is the text blocks of the agent `message` entries before it
