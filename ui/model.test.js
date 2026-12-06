@@ -126,3 +126,19 @@ test('large_versions_show_replaced_without_allocating_word_table', () => {
     { kind: 'replaced', text: 'Version replaced; too long to compare word by word.' },
   ]);
 });
+
+test('ac1_question_names_each_proposal', () => {
+  const s = j1();
+  assert.strictEqual(CE.question(s), null);
+  s.fragments.push(frag('f8', 'statement', 'Old map.', 2, 30));
+  s.changes.push(op(31, 3, { op: 'ask', question: 'Which?', proposals: [
+    { op: 'retract', id: 'f8' }, { op: 'create', id: '@x', kind: 'note', body: 'hi' },
+    { op: 'relate', id: '@r', from: 'f8', to: '@x', label: 'blocks' }] }));
+  s.question = 3;
+  const q = CE.question(s);
+  assert.strictEqual(q.utt, 3);
+  assert.strictEqual(q.question, 'Which?');
+  assert.deepStrictEqual(q.items.map((i) => i.text), [
+    'retract statement “Old map.”', 'create note “hi”', 'relate blocks “Old map.” → @x']);
+  assert.deepStrictEqual(q.items.map((i) => i.ids), [['f8'], [], ['f8', '@x']]);
+});

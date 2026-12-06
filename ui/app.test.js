@@ -136,3 +136,70 @@ test('history panel shows both causes and the changed words', async () => {
   assert.match(history, /New project: bike sharing/);
   assert.ok(versions[0].children.some((n) => n.classes.has('vdiff')));
 });
+
+
+const texts = (n) => [n.textContent, ...n.children.flatMap(texts)].join(' ');
+const find = (n, cls) => [...(n.classes.has(cls) ? [n] : []), ...n.children.flatMap((c) => find(c, cls))];
+const asked = (answeredBy) => ({ ...snapshot(0), question: answeredBy == null ? 2 : null,
+  log: [{ seq: 1, text: 'one', state: 'translated', cause: null, changes: [1], touched: ['f1'], 'answered-by': null },
+        { seq: 2, text: 'which', state: 'asked', cause: null, changes: [2], touched: [], 'answered-by': answeredBy }],
+  fragments: [{ id: 'f1', kind: 'statement', body: 'Map.', versions: [{ n: 1, body: 'Map.', change: 1, utt: 1 }], retracted: false }],
+  changes: [{ seq: 1, utt: 1, op: JSON.stringify({ op: 'create', id: 'f1', kind: 'statement', body: 'Map.' }) },
+            { seq: 2, utt: 2, op: JSON.stringify({ op: 'ask', question: 'Which?', proposals: [{ op: 'retract', id: 'f1' }] }) }] });
+
+test('ac2_ac3_open_question_marks_proposed_and_about', async () => {
+  const p = page(async () => ({ ok: asked(null) }));
+  await p.changed();
+  const row = p.element('log').children[1];
+  assert.ok(row.classes.has('open'));
+  assert.strictEqual(find(row, 'proposal').length, 1);
+  assert.match(texts(row), /Which\?/);
+  assert.ok(p.nodes('[data-id]').find((n) => n.classes.has('card')).classes.has('proposed'));
+  assert.strictEqual(find(p.element('log').children[0], 'about').length, 1);
+  p.element('replay').value = '0'; p.element('replay').listeners.input({ target: p.element('replay') });
+  assert.ok(!p.nodes('[data-id]').some((n) => n.classes.has('proposed')));
+});
+
+test('ac2_answered_question_says_which_line', async () => {
+  const p = page(async () => ({ ok: asked(3) }));
+  await p.changed();
+  const row = p.element('log').children[1];
+  assert.ok(!row.classes.has('open'));
+  assert.match(texts(row), /settled by line 3/);
+  assert.ok(!p.nodes('[data-id]').some((n) => n.classes.has('proposed')));
+});
+
+test('ac4_retry_calls_api_and_failure_alerts', async () => {
+  const calls = [];
+  let fail = false;
+  const s = { ...snapshot(0), log: [{ seq: 1, text: 'x', state: 'untranslated', cause: 'boom', changes: [], touched: [], 'answered-by': null }] };
+  const p = page(async (fn, args) => {
+    calls.push(fn);
+    if (fn === 'view') return { ok: s };
+    if (fn === 'retry') return fail ? { err: 'no way' } : { ok: true };
+  });
+  await p.changed();
+  const row = p.element('log').children[0];
+  assert.match(texts(row), /boom/);
+  await find(row, 'retry')[0].listeners.click();
+  assert.deepStrictEqual(calls.filter((c) => c === 'retry'), ['retry']);
+  assert.strictEqual(calls.filter((c) => c === 'view').length, 2);
+  fail = true;
+  await find(row, 'retry')[0].listeners.click();
+  assert.match(p.alert(), /no way/);
+});
+
+test('ac5_chip_opens_panel_of_retracted_fragment', async () => {
+  const s = asked(null);
+  s.fragments[0].retracted = true;
+  s.question = null;
+  s.log[1].state = 'translated';
+  s.changes[1] = { seq: 2, utt: 2, op: JSON.stringify({ op: 'retract', id: 'f1' }) };
+  s.log[1].changes = [2];
+  const p = page(async () => ({ ok: s }));
+  await p.changed();
+  const chip = find(p.element('log').children[1], 'chip')[0];
+  chip.listeners.click();
+  const panel = p.element('panel');
+  assert.match(texts(find(panel, 'retracted')[0]), /line 2/);
+});

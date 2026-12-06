@@ -202,7 +202,38 @@
     return { fragments: [...fragments], relations: [...relations], versions };
   }
 
-  const CE = { layout, outline, diff, chips, replay, versionDiff, touches };
+  // The ask of utterance `seq`, each proposal in words: {utt, question, items:[{op, text, ids}]}.
+  function asking(snapshot, seq) {
+    const frags = new Map((snapshot.fragments || []).map((f) => [f.id, f]));
+    const rels = new Map((snapshot.relations || []).map((r) => [r.id, r]));
+    const quote = (s) => '“' + s + '”';
+    const of = (id) => { const f = frags.get(id); return f ? f.kind + ' ' + quote(f.body) : String(id); };
+    const bodyOf = (id) => { const f = frags.get(id); return f ? quote(f.body) : String(id); };
+    for (const c of snapshot.changes || []) {
+      if (c.utt !== seq) continue;
+      let ask;
+      try { ask = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
+      if (ask.op !== 'ask') continue;
+      const items = (ask.proposals || []).map((p) => {
+        let text = p.op, ids = [];
+        if (p.op === 'create') text = 'create ' + p.kind + ' ' + quote(p.body);
+        else if (p.op === 'revise') { text = 'revise ' + of(p.id) + ' to ' + quote(p.body); ids = [p.id]; }
+        else if (p.op === 'retract') { text = 'retract ' + of(p.id); ids = [p.id]; }
+        else if (p.op === 'relate') { text = 'relate ' + p.label + ' ' + bodyOf(p.from) + ' → ' + bodyOf(p.to); ids = [p.from, p.to]; }
+        else if (p.op === 'unrelate') { const r = rels.get(p.id); text = 'unrelate ' + (r ? r.label + ' ' + bodyOf(r.from) + ' → ' + bodyOf(r.to) : p.id); }
+        else if (p.op === 'focus') { ids = p.ids || []; text = 'focus ' + ids.map(bodyOf).join(', '); }
+        return { op: p.op, text, ids };
+      });
+      return { utt: seq, question: ask.question, items };
+    }
+    return null;
+  }
+
+  function question(snapshot) {
+    return snapshot.question == null ? null : asking(snapshot, snapshot.question);
+  }
+
+  const CE = { asking, question, layout, outline, diff, chips, replay, versionDiff, touches };
   globalThis.CE = CE;
   if (typeof module !== 'undefined') module.exports = CE;
 })();

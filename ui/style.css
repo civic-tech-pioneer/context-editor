@@ -69,3 +69,14 @@ svg { display: block; }
 
 .utt.future { opacity: .48; }
 .utt:focus-visible { outline: 2px solid var(--accent); }
+
+.utt.open { border-left: 3px solid var(--accent); padding-left: 6px; }
+.question { font-weight: 600; margin-top: 4px; }
+.proposal { margin: 2px 0 0 10px; font-size: 13px; }
+.settled { color: var(--dim); font-size: 12px; }
+.abouts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.about { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: 12px; color: var(--dim); }
+.chip[data-id] { cursor: pointer; }
+.retry { margin-top: 4px; font: inherit; font-size: 12px; cursor: pointer; }
+.card.proposed rect { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; }
+#panel .retracted { color: var(--alert); font-size: 12px; margin-bottom: 6px; }

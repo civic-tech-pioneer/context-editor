@@ -62,16 +62,47 @@
     const ol = $('log');
     ol.replaceChildren();
     for (const u of snap.log) {
-      const li = el('li', { class: 'utt' + (replayAt !== null && u.seq > replayAt ? ' future' : ''), 'data-seq': u.seq, 'data-state': u.state, tabindex: 0 });
+      const ask = u.state === 'asked' ? CE.asking(snap, u.seq) : null;
+      const answered = u['answered-by'] != null;
+      const li = el('li', { class: 'utt' + (ask && !answered && replayAt === null ? ' open' : '') + (replayAt !== null && u.seq > replayAt ? ' future' : ''), 'data-seq': u.seq, 'data-state': u.state, tabindex: 0 });
       li.appendChild(el('div', { class: 'text' }, u.text));
       let state = u.state;
       if (u.state === 'pending') state = 'translating…';
       else if (u.cause) state = u.state + ': ' + u.cause;
       li.appendChild(el('div', { class: 'state' }, state));
+      if (u.state === 'untranslated') {
+        const retry = el('button', { type: 'button', class: 'retry' }, 'Retry');
+        retry.addEventListener('click', () => doRetry(u.seq));
+        li.appendChild(retry);
+      }
+      if (ask) {
+        const box = el('div', { class: 'ask' });
+        box.appendChild(el('div', { class: 'question' }, ask.question));
+        for (const it of ask.items) box.appendChild(el('div', { class: 'proposal' }, it.text));
+        if (answered) box.appendChild(el('div', { class: 'settled' }, 'settled by line ' + u['answered-by']));
+        li.appendChild(box);
+      }
+      const known = new Map(shown().fragments.filter((f) => !f.retracted).map((f) => [f.id, f]));
+      const about = (u.touched || []).filter((id) => known.has(id));
+      if (about.length) {
+        const row = el('div', { class: 'abouts' });
+        for (const id of about) row.appendChild(el('span', { class: 'about' }, known.get(id).kind + ' “' + known.get(id).body + '”'));
+        li.appendChild(row);
+      }
       const chips = CE.chips(snap, u);
       if (chips.length) {
         const row = el('div', { class: 'chips' });
-        for (const c of chips) row.appendChild(el('span', { class: 'chip' }, c.text));
+        for (const c of chips) {
+          const attrs = { class: 'chip' };
+          const fragment = c.touched.length === 1 ? c.touched[0] : null; // a change on one fragment
+          if (fragment) { attrs['data-id'] = fragment; attrs.role = 'button'; attrs.tabindex = 0; }
+          const chip = el('span', attrs, c.text);
+          if (fragment) {
+            chip.addEventListener('click', () => openPanel(fragment));
+            chip.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') openPanel(fragment); });
+          }
+          row.appendChild(chip);
+        }
         li.appendChild(row);
       }
       const showTouches = () => { touched = replayAt !== null && u.seq > replayAt ? null : CE.touches(snap, u.seq); paintTouched(); renderPanel(); };
@@ -83,6 +114,11 @@
       ol.appendChild(li);
     }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function doRetry(seq) {
+    try { await api('retry', { seq }); clearAlert('retry'); } catch (e) { fail('retry', e); return; }
+    await read();
   }
 
   function paintTouched() {
@@ -108,6 +144,7 @@
     const L = CE.layout(view);
     const byId = new Map(view.fragments.map((f) => [f.id, f]));
     const focus = new Set(view.focus);
+    const proposed = new Set(replayAt === null && CE.question(snap) ? CE.question(snap).items.flatMap((i) => i.ids) : []);
     const svg = el('svg', { width: L.width, height: L.height, viewBox: '0 0 ' + L.width + ' ' + L.height }, null, true);
     const defs = el('defs', {}, null, true);
     const m = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, null, true);
@@ -129,7 +166,7 @@
     }
     for (const n of L.nodes) {
       const f = byId.get(n.id);
-      const cls = 'card' + (focus.has(f.id) ? ' focus' : '') + markClass(f.id);
+      const cls = 'card' + (focus.has(f.id) ? ' focus' : '') + (proposed.has(f.id) ? ' proposed' : '') + markClass(f.id);
       const g = el('g', { class: cls, 'data-id': f.id, transform: 'translate(' + n.x + ',' + n.y + ')', tabindex: 0 }, null, true);
       g.appendChild(el('rect', { width: n.w, height: n.h, rx: 8 }, null, true));
       g.appendChild(el('text', { x: 10, y: 17, class: 'kind' }, f.kind, true));
@@ -178,6 +215,10 @@
     close.addEventListener('click', () => { openId = null; renderPanel(); });
     p.appendChild(close);
     p.appendChild(el('h3', {}, f.kind + ' ' + f.id));
+    if (f.retracted) {
+      const c = shown().changes.find((x) => { try { const o = JSON.parse(x.op); return o.op === 'retract' && o.id === f.id; } catch { return false; } });
+      p.appendChild(el('div', { class: 'retracted' }, c ? 'Retracted by line ' + c.utt : 'Retracted'));
+    }
     for (const v of f.versions.slice().reverse()) {
       const u = snap.log.find((x) => x.seq === v.utt);
       const d = el('div', { class: 'version' });
