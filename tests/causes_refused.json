@@ -36,6 +36,7 @@
    "returns": {
     "ok": {
      "changes": [],
+     "lenses": [],
      "focus": [],
      "fragments": [],
      "log": [

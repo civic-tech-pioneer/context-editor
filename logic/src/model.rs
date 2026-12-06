@@ -153,6 +153,30 @@ pub struct Relation {
     pub utt: u64,
 }
 
+/// A saved lens changes through cited utterances, with a separate ordering for its cut.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LensVersion {
+    pub n: u32,
+    pub stuffed: Vec<String>,
+    pub follow: Vec<String>,
+    pub blocked: Vec<String>,
+    pub change: u64,
+    pub utt: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lens {
+    pub id: String,
+    pub versions: Vec<LensVersion>,
+    pub removed: bool,
+    #[serde(default)]
+    pub ordering: Vec<String>,
+}
+
+impl Lens {
+    pub fn latest(&self) -> &LensVersion { self.versions.last().expect("lens has a version") }
+}
+
 /// The index of the folded view, under `view`: which fragments and relations exist, the focus,
 /// and the last change folded. The records themselves live under their own keys.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -161,6 +185,8 @@ pub struct Index {
     pub fragments: Vec<String>,
     pub relations: Vec<String>,
     pub focus: Vec<String>,
+    #[serde(default)]
+    pub lenses: Vec<String>,
 }
 
 /// The turn that runs: the utterance it translates and the session entry it starts at.
@@ -181,6 +207,8 @@ pub struct Head {
     pub frag: u64,
     /// The last relation number given (ids `r<n>`).
     pub rel: u64,
+    #[serde(default)]
+    pub lens: u64,
     /// The kernel session of this context, once one started.
     #[serde(default)]
     pub session: Option<String>,
@@ -202,6 +230,7 @@ pub struct Snapshot {
     pub changes: Vec<Change>,
     pub fragments: Vec<Fragment>,
     pub relations: Vec<Relation>,
+    pub lenses: Vec<Lens>,
     pub focus: Vec<String>,
     pub pending: bool,
     /// The utterance whose question is open, if any.

@@ -108,6 +108,7 @@ and none nears the 4 MiB limit):
 | `r/<id>` | one relation: from, to, label, the change and utterance that made it |
 | `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
 | `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4); the utterance whose question is open (`ask`) |
+| `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering |
 
 ## 4. The translation turn
 
@@ -183,6 +184,12 @@ Realises: F-LNS-1, F-LNS-2, F-LNS-3, F-LNS-4.
 
 Resolution of a lens against the view:
 
+A `lens` op with a new temporary id creates a lens. Reusing its store id changes it; three empty
+lists remove it with a cited version. An empty new lens is invalid. The store assigns `l<n>` ids
+and keeps each lens under its own key; the view index holds only the ids. A `move` names a live lens
+as its ordering and a member fragment as its entry. Its `after` id must also be a member; absent
+`after` places the entry first. Each lens has its own ordering. A removed lens cannot be changed.
+
 1. blocked fragments = the listed fragments; a blocked label is never
    followed.
 2. stuffed = the listed fragments minus blocked ones.
@@ -200,9 +207,10 @@ Realises: F-PCK-*, F-VIEW-2.
 
 Order is a property of an ordering, never of a fragment.
 
-- **Ordering**: `{id, cut, entries: [{entry, ref, key}]}`.
-  `key` is a fractional position key ("a0", "a0V"): a `move` writes one key
-  and renumbers nothing.
+- **Ordering**: each lens keeps a list of explicitly moved fragment ids. A `move` removes the
+  entry from this list and inserts it after the named entry, or first. Unmoved fragments retain
+  their compiled order. The list is local to the lens, so a fragment can occupy different
+  positions in two cuts.
 - **Policy**: `{name, slots: [{slot, kinds: [kind]}]}`, for example goal,
   background, constraints, specification, task. A fragment falls into the
   first slot that lists its kind; the rest go last.
@@ -228,6 +236,10 @@ Rendering: Markdown. Each fragment is rendered at its latest version, under a
 breadcrumb of its part-of path (`bikes > functional > map`), with no ids,
 versions or utterances (F-PCK-2, F-PCK-3). The page's copy action copies the
 same string the page shows (F-PCK-9).
+The page calls `api.resolve(lens)` for its membership marks and `api.compile(lens)` for the
+Markdown string. Both read the current view and a live lens; neither accepts rendered text
+from an agent. The page puts that exact string in a text node and passes it unchanged to
+`navigator.clipboard.writeText` from a Copy button click (W-copy proved in the served app).
 
 ## 7. Page
 
@@ -281,6 +293,7 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   an utterance in the person's name (VB1) nor read her context.
 - Files that hold a boundary: `logic/src/store.rs` (the answer check,
   `parse` and `check`), `logic/src/lib.rs` (`guard`, the caller check),
+  `logic/src/lens.rs` (resolves and renders a cut from checked store records),
   `logic/src/translator.rs` (the prompt keeps the person's words and the
   context as data), `profile/logic/src/lib.rs` (the offered profile has no
   tools).

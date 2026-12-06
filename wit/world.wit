@@ -13,8 +13,11 @@ interface api {
   record version { n: u32, body: string, change: u64, utt: u64 }
   record fragment { id: string, kind: string, format: string, body: string, versions: list<version>, retracted: bool }
   record relation { id: string, %from: string, to: string, label: string, change: u64, utt: u64 }
+  record lens-version { n: u32, stuffed: list<string>, follow: list<string>, blocked: list<string>, change: u64, utt: u64 }
+  record lens { id: string, versions: list<lens-version>, removed: bool }
+  record mark { id: string, status: string }
   /// The whole picture: the log, the changes, the folded view and the line whose question is open.
-  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, focus: list<string>, pending: bool, question: option<u64> }
+  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, lenses: list<lens>, focus: list<string>, pending: bool, question: option<u64> }
 
   /// Appends a line to the log and starts its translation, or queues it behind the one that
   /// runs. Returns its number. Never waits for the agent.
@@ -26,6 +29,10 @@ interface api {
   retry: func(seq: u64) -> result<bool, string>;
   /// The whole picture.
   view: func() -> result<snapshot, string>;
+  /// The membership of every live fragment under one lens.
+  resolve: func(lens: string) -> result<list<mark>, string>;
+  /// The exact Markdown text to show and copy, compiled from the current view.
+  compile: func(lens: string) -> result<string, string>;
 }
 
 world context-editor-mod {
