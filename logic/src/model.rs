@@ -170,7 +170,13 @@ pub struct Lens {
     pub versions: Vec<LensVersion>,
     pub removed: bool,
     #[serde(default)]
-    pub ordering: Vec<String>,
+    pub ordering: Vec<OrderMove>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OrderMove {
+    pub entry: String,
+    pub after: Option<String>,
 }
 
 impl Lens {
