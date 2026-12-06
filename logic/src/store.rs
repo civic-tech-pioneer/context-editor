@@ -601,4 +601,12 @@ mod tests {
         assert!(a.ops.is_empty());
         assert!(parse(r#"{"ops":[],"confidence":1,"extra":2}"#).is_err());
     }
+
+    #[test]
+    fn parse_refuses_text_around_the_document() {
+        assert!(parse("{\"ops\":[],\"confidence\":0.9} trailing").is_err());
+        assert!(parse("Here it is: {\"ops\":[],\"confidence\":0.9}").is_err());
+        assert!(parse("{\"ops\":[],\"confidence\":1} {\"ops\":[],\"confidence\":1}").is_err());
+        assert!(parse("```json\n{\"ops\":[],\"confidence\":1}\n``` and more").is_err());
+    }
 }
