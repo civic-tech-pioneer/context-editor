@@ -59,6 +59,16 @@ impl Guest for Mod {
         Ok(ended || started)
     }
 
+    fn retry(seq: u64) -> Result<bool, String> {
+        guard(&caller())?;
+        store::retry(seq)?;
+        let mut head = store::load_head();
+        head.queue.push(seq);
+        store::save_head(&head);
+        start_next();
+        Ok(true)
+    }
+
     fn view() -> Result<wit::Snapshot, String> {
         guard(&caller())?;
         Ok(to_wit(store::snapshot()))
@@ -87,9 +97,11 @@ fn start_next() -> bool {
             .filter_map(store::utterance)
             .map(|u| (u.seq, u.text))
             .collect();
-        let prompt = translator::prompt(&store::snapshot(), &recent, utt, &line.text);
+        let question = store::open_question().filter(|q| q.0 != utt);
+        let prompt = translator::prompt(&store::snapshot(), &recent, question.as_ref(), utt, &line.text);
         let input = translator::input(&prompt);
-        let key = translator::key(utt);
+        let tries = store::status(utt).map_or(0, |s| s.tries);
+        let key = translator::key(utt, tries);
         let started = match head.session.clone() {
             None => sessions::start(&key, translator::PROFILE, "{}", &input).map(|s| (s, 1)),
             Some(s) => sessions::say(&s, &key, &input).map(|n| (s, n)),
@@ -146,8 +158,9 @@ fn finish_turn() -> bool {
     };
     match outcome {
         Outcome::Running => return false,
+        // `apply` sets the status itself: translated, or asked.
         Outcome::Answered(text) => match store::apply(turn.utt, &text) {
-            Ok(_) => store::set_status(turn.utt, "translated", None),
+            Ok(_) => {}
             Err(e) if e.starts_with("could not read: ") => store::set_status(
                 turn.utt,
                 "untranslated",
@@ -198,6 +211,8 @@ fn to_wit(s: model::Snapshot) -> wit::Snapshot {
                 state: row.status.state,
                 cause: row.status.cause,
                 changes: row.changes,
+                touched: row.status.touched,
+                answered_by: row.status.answered,
             })
             .collect(),
         changes: s
@@ -239,6 +254,7 @@ fn to_wit(s: model::Snapshot) -> wit::Snapshot {
             .collect(),
         focus: s.focus,
         pending: s.pending,
+        question: s.question,
     }
 }
 

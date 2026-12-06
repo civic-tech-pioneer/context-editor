@@ -25,7 +25,8 @@
      "fragments": [],
      "relations": [],
      "focus": [],
-     "pending": false
+     "pending": false,
+     "question": null
     }
    }
   },
@@ -81,21 +82,26 @@
        "text": "New project: bike sharing.",
        "state": "pending",
        "cause": null,
-       "changes": []
+       "changes": [],
+       "touched": [],
+       "answered-by": null
       },
       {
        "seq": 2,
        "text": "Functionally, the app shows nearby bikes on a map.",
        "state": "pending",
        "cause": null,
-       "changes": []
+       "changes": [],
+       "touched": [],
+       "answered-by": null
       }
      ],
      "changes": [],
      "fragments": [],
      "relations": [],
      "focus": [],
-     "pending": true
+     "pending": true,
+     "question": null
     }
    }
   }

@@ -269,7 +269,11 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   (pasted material, a document from elsewhere); an agent answer outside the
   closed op set.
 - Boundaries: the store validates every change (section 4, step 3), so an
-  agent answer can only express the closed op set on existing ids; the
+  agent answer can only express the closed op set on existing ids; an
+  `ask`'s proposals pass the same check and are never applied by the store,
+  only re-sent as data with the next turn, so a proposal lands only as an op
+  of the answer that settles it, citing that answer's utterance (S409);
+  taught labels and kinds travel in the prompt as data, like any fragment; the
   translator's profile has no tools and no folder in this horizon (assumed);
   a compiled cut is rendered by the logic from the view, never by the
   agent (VB3); every `api` function answers only the caller `page` (S407):

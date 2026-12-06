@@ -3,17 +3,18 @@ package mods:context-editor@0.1.0;
 /// The calls of the context editor (design/TECHNICAL.md 2, 3, 7). Only the person's own page may
 /// call them (TECHNICAL 9): an agent or another mod cannot speak in her name or read her context.
 interface api {
-  /// One utterance (its submit time stays in storage) with its translation state, its cause
-  /// when untranslated, and the numbers of the changes it caused.
-  record utterance { seq: u64, text: string, state: string, cause: option<string>, changes: list<u64> }
+  /// One utterance (its submit time stays in storage) with its translation state (pending,
+  /// translated, asked or untranslated), its cause when untranslated, the numbers of the changes
+  /// it caused, the existing fragments it is about, and for an asked one the line that answered.
+  record utterance { seq: u64, text: string, state: string, cause: option<string>, changes: list<u64>, touched: list<string>, answered-by: option<u64> }
   /// One change: the utterance it cites and its op as JSON, with store ids.
   record change { seq: u64, utt: u64, op: string }
   /// One version of a fragment's body and the utterance behind it.
   record version { n: u32, body: string, change: u64, utt: u64 }
   record fragment { id: string, kind: string, format: string, body: string, versions: list<version>, retracted: bool }
   record relation { id: string, %from: string, to: string, label: string, change: u64, utt: u64 }
-  /// The whole picture: the log, the changes and the folded view.
-  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, focus: list<string>, pending: bool }
+  /// The whole picture: the log, the changes, the folded view and the line whose question is open.
+  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, focus: list<string>, pending: bool, question: option<u64> }
 
   /// Appends a line to the log and starts its translation, or queues it behind the one that
   /// runs. Returns its number. Never waits for the agent.
@@ -21,6 +22,8 @@ interface api {
   /// Reads the running turn; once it ended, applies its answer and starts the next queued turn.
   /// Returns whether anything changed. Never waits for the agent.
   settle: func() -> result<bool, string>;
+  /// Translates an untranslated line again: queues it and starts its turn when none runs.
+  retry: func(seq: u64) -> result<bool, string>;
   /// The whole picture.
   view: func() -> result<snapshot, string>;
 }

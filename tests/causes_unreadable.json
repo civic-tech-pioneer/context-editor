@@ -46,11 +46,14 @@
        "changes": [],
        "seq": 1,
        "state": "untranslated",
-       "text": "New project: bike sharing."
+       "text": "New project: bike sharing.",
+       "touched": [],
+       "answered-by": null
       }
      ],
      "pending": false,
-     "relations": []
+     "relations": [],
+     "question": null
     }
    }
   }

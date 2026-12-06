@@ -49,11 +49,14 @@
        "changes": [],
        "seq": 1,
        "state": "untranslated",
-       "text": "New project: bike sharing."
+       "text": "New project: bike sharing.",
+       "touched": [],
+       "answered-by": null
       }
      ],
      "pending": false,
-     "relations": []
+     "relations": [],
+     "question": null
     }
    }
   },
@@ -79,18 +82,23 @@
        "changes": [],
        "seq": 1,
        "state": "untranslated",
-       "text": "New project: bike sharing."
+       "text": "New project: bike sharing.",
+       "touched": [],
+       "answered-by": null
       },
       {
        "cause": "the agent layer refused: Busy",
        "changes": [],
        "seq": 2,
        "state": "untranslated",
-       "text": "Again."
+       "text": "Again.",
+       "touched": [],
+       "answered-by": null
       }
      ],
      "pending": false,
-     "relations": []
+     "relations": [],
+     "question": null
     }
    }
   }
