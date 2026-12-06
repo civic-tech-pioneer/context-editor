@@ -184,14 +184,14 @@ pub struct Answer {
     pub touched: Vec<String>,
 }
 
-/// Reads the one JSON document of an answer. Tolerates a Markdown code fence around it.
+/// Reads the one JSON document of an answer. Tolerates whitespace and a Markdown code fence around
+/// it, nothing else: text before or after the document makes the answer unreadable.
 pub fn parse(text: &str) -> Result<Answer, String> {
-    let (start, end) = match (text.find('{'), text.rfind('}')) {
-        (Some(s), Some(e)) if s < e => (s, e),
-        _ => return Err("no JSON document in the answer".into()),
-    };
+    if !text.contains('{') {
+        return Err("no JSON document in the answer".into());
+    }
     let doc: serde_json::Value =
-        serde_json::from_str(&text[start..=end]).map_err(|e| format!("not JSON: {e}"))?;
+        serde_json::from_str(unfence(text)).map_err(|e| format!("not one JSON document: {e}"))?;
     let obj = doc.as_object().ok_or("the answer is not a JSON object")?;
     for key in obj.keys() {
         if !matches!(key.as_str(), "ops" | "confidence" | "touched") {
@@ -217,6 +217,17 @@ pub fn parse(text: &str) -> Result<Answer, String> {
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| "`touched` is not a list of ids")?,
     };
     Ok(Answer { ops, confidence, touched })
+}
+
+/// The text inside one Markdown code fence (```` ``` ```` or ```` ```json ````), or the trimmed text.
+fn unfence(text: &str) -> &str {
+    let t = text.trim();
+    let Some(rest) = t.strip_prefix("```") else { return t };
+    let Some((lang, body)) = rest.split_once('\n') else { return t };
+    if !lang.trim().chars().all(|c| c.is_ascii_alphanumeric()) {
+        return t;
+    }
+    body.trim_end().strip_suffix("```").unwrap_or(t)
 }
 
 fn name_ok(what: &str, name: &str) -> Result<(), String> {
