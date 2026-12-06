@@ -1,0 +1,56 @@
+{
+ "fakes": {
+  "mods:agent/sessions": {
+   "start": {
+    "err": {
+     "refused": [
+      {
+       "field": "profile",
+       "backend": "mock",
+       "model": "",
+       "reason": "no installed role"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "steps": [
+  {
+   "call": "api.submit",
+   "args": {
+    "text": "New project: bike sharing."
+   },
+   "returns": {
+    "ok": 1
+   }
+  },
+  {
+   "call": "api.settle",
+   "returns": {
+    "ok": false
+   }
+  },
+  {
+   "call": "api.view",
+   "returns": {
+    "ok": {
+     "changes": [],
+     "focus": [],
+     "fragments": [],
+     "log": [
+      {
+       "cause": "no agent allowed: no installed role (profile)",
+       "changes": [],
+       "seq": 1,
+       "state": "untranslated",
+       "text": "New project: bike sharing."
+      }
+     ],
+     "pending": false,
+     "relations": []
+    }
+   }
+  }
+ ]
+}

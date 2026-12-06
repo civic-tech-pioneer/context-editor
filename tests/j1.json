@@ -1,0 +1,357 @@
+{
+ "fakes": {
+  "mods:agent/sessions": {
+   "start": {
+    "ok": "mock-1"
+   },
+   "say": {
+    "ok": 5
+   },
+   "read": {
+    "ok": {
+     "entries": [
+      "{\"v\": 1, \"i\": 1, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"(prompt)\"}]}}",
+      "{\"v\": 1, \"i\": 2, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
+      "{\"v\": 1, \"i\": 3, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"ops\\\": [{\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@project\\\", \\\"kind\\\": \\\"project\\\", \\\"body\\\": \\\"bike sharing\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@vision\\\", \\\"kind\\\": \\\"vision\\\", \\\"body\\\": \\\"Vision\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r1\\\", \\\"from\\\": \\\"@vision\\\", \\\"to\\\": \\\"@project\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@section\\\", \\\"kind\\\": \\\"section\\\", \\\"body\\\": \\\"Goal\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r2\\\", \\\"from\\\": \\\"@section\\\", \\\"to\\\": \\\"@vision\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@goal\\\", \\\"kind\\\": \\\"statement\\\", \\\"body\\\": \\\"Anyone unlocks a bike in ten seconds.\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r3\\\", \\\"from\\\": \\\"@goal\\\", \\\"to\\\": \\\"@section\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"focus\\\", \\\"ids\\\": [\\\"@goal\\\"]}], \\\"confidence\\\": 0.9, \\\"touched\\\": []}\"}]}}",
+      "{\"v\": 1, \"i\": 4, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"completed\"}}}",
+      "{\"v\": 1, \"i\": 5, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"(prompt)\"}]}}",
+      "{\"v\": 1, \"i\": 6, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
+      "{\"v\": 1, \"i\": 7, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"ops\\\": [{\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@functional\\\", \\\"kind\\\": \\\"functional\\\", \\\"body\\\": \\\"Functional\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r4\\\", \\\"from\\\": \\\"@functional\\\", \\\"to\\\": \\\"f1\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@section\\\", \\\"kind\\\": \\\"section\\\", \\\"body\\\": \\\"Map\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r5\\\", \\\"from\\\": \\\"@section\\\", \\\"to\\\": \\\"@functional\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@map\\\", \\\"kind\\\": \\\"statement\\\", \\\"body\\\": \\\"The app shows nearby bikes on a map.\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r6\\\", \\\"from\\\": \\\"@map\\\", \\\"to\\\": \\\"@section\\\", \\\"label\\\": \\\"part-of\\\"}, {\\\"op\\\": \\\"relate\\\", \\\"id\\\": \\\"@r7\\\", \\\"from\\\": \\\"@map\\\", \\\"to\\\": \\\"f4\\\", \\\"label\\\": \\\"realises\\\"}, {\\\"op\\\": \\\"focus\\\", \\\"ids\\\": [\\\"@map\\\"]}], \\\"confidence\\\": 0.9, \\\"touched\\\": [\\\"f4\\\"]}\"}]}}",
+      "{\"v\": 1, \"i\": 8, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"completed\"}}}"
+     ],
+     "last": 8
+    }
+   }
+  }
+ },
+ "steps": [
+  {
+   "call": "api.submit",
+   "args": {
+    "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+   },
+   "returns": {
+    "ok": 1
+   }
+  },
+  {
+   "call": "api.settle",
+   "returns": {
+    "ok": true
+   }
+  },
+  {
+   "call": "api.submit",
+   "args": {
+    "text": "Functionally, the app shows nearby bikes on a map."
+   },
+   "returns": {
+    "ok": 2
+   }
+  },
+  {
+   "call": "api.settle",
+   "returns": {
+    "ok": true
+   }
+  },
+  {
+   "call": "api.settle",
+   "returns": {
+    "ok": false
+   }
+  },
+  {
+   "call": "api.view",
+   "returns": {
+    "ok": {
+     "changes": [
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
+       "seq": 1,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
+       "seq": 2,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
+       "seq": 3,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
+       "seq": 4,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
+       "seq": 5,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
+       "seq": 6,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
+       "seq": 7,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+       "seq": 8,
+       "utt": 1
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
+       "seq": 9,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
+       "seq": 10,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
+       "seq": 11,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
+       "seq": 12,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
+       "seq": 13,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
+       "seq": 14,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
+       "seq": 15,
+       "utt": 2
+      },
+      {
+       "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
+       "seq": 16,
+       "utt": 2
+      }
+     ],
+     "focus": [
+      "f7"
+     ],
+     "fragments": [
+      {
+       "body": "bike sharing",
+       "format": "text",
+       "id": "f1",
+       "kind": "project",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "bike sharing",
+         "change": 1,
+         "n": 1,
+         "utt": 1
+        }
+       ]
+      },
+      {
+       "body": "Vision",
+       "format": "text",
+       "id": "f2",
+       "kind": "vision",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "Vision",
+         "change": 2,
+         "n": 1,
+         "utt": 1
+        }
+       ]
+      },
+      {
+       "body": "Goal",
+       "format": "text",
+       "id": "f3",
+       "kind": "section",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "Goal",
+         "change": 4,
+         "n": 1,
+         "utt": 1
+        }
+       ]
+      },
+      {
+       "body": "Anyone unlocks a bike in ten seconds.",
+       "format": "text",
+       "id": "f4",
+       "kind": "statement",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "Anyone unlocks a bike in ten seconds.",
+         "change": 6,
+         "n": 1,
+         "utt": 1
+        }
+       ]
+      },
+      {
+       "body": "Functional",
+       "format": "text",
+       "id": "f5",
+       "kind": "functional",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "Functional",
+         "change": 9,
+         "n": 1,
+         "utt": 2
+        }
+       ]
+      },
+      {
+       "body": "Map",
+       "format": "text",
+       "id": "f6",
+       "kind": "section",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "Map",
+         "change": 11,
+         "n": 1,
+         "utt": 2
+        }
+       ]
+      },
+      {
+       "body": "The app shows nearby bikes on a map.",
+       "format": "text",
+       "id": "f7",
+       "kind": "statement",
+       "retracted": false,
+       "versions": [
+        {
+         "body": "The app shows nearby bikes on a map.",
+         "change": 13,
+         "n": 1,
+         "utt": 2
+        }
+       ]
+      }
+     ],
+     "log": [
+      {
+       "cause": null,
+       "changes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "seq": 1,
+       "state": "translated",
+       "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+      },
+      {
+       "cause": null,
+       "changes": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+       ],
+       "seq": 2,
+       "state": "translated",
+       "text": "Functionally, the app shows nearby bikes on a map."
+      }
+     ],
+     "pending": false,
+     "relations": [
+      {
+       "change": 3,
+       "from": "f2",
+       "id": "r1",
+       "label": "part-of",
+       "to": "f1",
+       "utt": 1
+      },
+      {
+       "change": 5,
+       "from": "f3",
+       "id": "r2",
+       "label": "part-of",
+       "to": "f2",
+       "utt": 1
+      },
+      {
+       "change": 7,
+       "from": "f4",
+       "id": "r3",
+       "label": "part-of",
+       "to": "f3",
+       "utt": 1
+      },
+      {
+       "change": 10,
+       "from": "f5",
+       "id": "r4",
+       "label": "part-of",
+       "to": "f1",
+       "utt": 2
+      },
+      {
+       "change": 12,
+       "from": "f6",
+       "id": "r5",
+       "label": "part-of",
+       "to": "f5",
+       "utt": 2
+      },
+      {
+       "change": 14,
+       "from": "f7",
+       "id": "r6",
+       "label": "part-of",
+       "to": "f6",
+       "utt": 2
+      },
+      {
+       "change": 15,
+       "from": "f7",
+       "id": "r7",
+       "label": "realises",
+       "to": "f4",
+       "utt": 2
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,98 @@
+{
+ "fakes": {
+  "mods:agent/sessions": {
+   "start": {
+    "ok": "s1"
+   },
+   "say": {
+    "err": "busy"
+   },
+   "read": {
+    "ok": {
+     "entries": [
+      "{\"v\": 1, \"i\": 1, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": []}}",
+      "{\"v\": 1, \"i\": 2, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
+      "{\"v\": 1, \"i\": 3, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"ops\\\":[{\\\"op\\\":\\\"teleport\\\",\\\"id\\\":\\\"f1\\\"}],\\\"confidence\\\":0.9}\"}]}}",
+      "{\"v\": 1, \"i\": 4, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"completed\"}}}"
+     ],
+     "last": 4
+    }
+   }
+  }
+ },
+ "steps": [
+  {
+   "call": "api.submit",
+   "args": {
+    "text": "New project: bike sharing."
+   },
+   "returns": {
+    "ok": 1
+   }
+  },
+  {
+   "call": "api.settle",
+   "returns": {
+    "ok": true
+   }
+  },
+  {
+   "call": "api.view",
+   "returns": {
+    "ok": {
+     "changes": [],
+     "focus": [],
+     "fragments": [],
+     "log": [
+      {
+       "cause": "the answer broke a rule: op 1: not an op of the closed set: unknown variant `teleport`, expected one of `create`, `revise`, `retract`, `relate`, `unrelate`, `focus`, `move`, `ask`, `lens`",
+       "changes": [],
+       "seq": 1,
+       "state": "untranslated",
+       "text": "New project: bike sharing."
+      }
+     ],
+     "pending": false,
+     "relations": []
+    }
+   }
+  },
+  {
+   "call": "api.submit",
+   "args": {
+    "text": "Again."
+   },
+   "returns": {
+    "ok": 2
+   }
+  },
+  {
+   "call": "api.view",
+   "returns": {
+    "ok": {
+     "changes": [],
+     "focus": [],
+     "fragments": [],
+     "log": [
+      {
+       "cause": "the answer broke a rule: op 1: not an op of the closed set: unknown variant `teleport`, expected one of `create`, `revise`, `retract`, `relate`, `unrelate`, `focus`, `move`, `ask`, `lens`",
+       "changes": [],
+       "seq": 1,
+       "state": "untranslated",
+       "text": "New project: bike sharing."
+      },
+      {
+       "cause": "the agent layer refused: Busy",
+       "changes": [],
+       "seq": 2,
+       "state": "untranslated",
+       "text": "Again."
+      }
+     ],
+     "pending": false,
+     "relations": []
+    }
+   }
+  }
+ ]
+}

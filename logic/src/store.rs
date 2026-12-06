@@ -366,7 +366,10 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
     if utterance(utt).is_none() {
         return Err(format!("no utterance {utt}"));
     }
-    let parsed = parse(answer).map_err(|e| format!("could not read: {e}"))?;
+    let parsed = parse(answer).map_err(|e| {
+        // An op outside the closed set breaks a rule; anything else is unreadable.
+        if e.starts_with("op ") { e } else { format!("could not read: {e}") }
+    })?;
     let mut fold = load_fold();
     let (ops, mut head) = check(&parsed, &fold, &load_head())?;
     let mut frags = BTreeSet::new();
