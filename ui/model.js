@@ -1,6 +1,6 @@
 // Pure functions of the snapshot (api.view). No DOM, no calls. The page holds no truth.
 (function () {
-  const CARD_W = 200, CARD_H = 84, GAP_X = 28, GAP_Y = 76, PAD = 24;
+  const CARD_W = 200, CARD_H = 84, GAP_X = 28, GAP_Y = 76, PAD = 24, CURVE = 44;
 
   function live(snapshot) {
     const frags = (snapshot.fragments || []).filter((f) => !f.retracted);
@@ -59,16 +59,15 @@
       const a = pos.get(r.from), b = pos.get(r.to);
       let x1 = a.x + a.w / 2, y1, x2 = b.x + b.w / 2, y2;
       if (a.row === b.row) {
-        y1 = y2 = a.y + a.h / 2;
-        const right = b.x > a.x;
-        x1 = right ? a.x + a.w : a.x;
-        x2 = right ? b.x : b.x + b.w;
+        // Same row: a curve below both cards (cx, cy: its control point, where the label sits).
+        y1 = y2 = a.y + a.h;
+        return { id: r.id, from: r.from, to: r.to, label: r.label, x1, y1, x2, y2, cx: (x1 + x2) / 2, cy: y1 + CURVE };
       } else if (a.row > b.row) { y1 = a.y; y2 = b.y + b.h; }
       else { y1 = a.y + a.h; y2 = b.y; }
       return { id: r.id, from: r.from, to: r.to, label: r.label, x1, y1, x2, y2 };
     });
     const width = PAD * 2 + Math.max(1, ...grid.map((r) => r.length)) * (CARD_W + GAP_X) - GAP_X;
-    const height = PAD * 2 + Math.max(1, grid.length) * (CARD_H + GAP_Y) - GAP_Y;
+    const height = PAD * 2 + Math.max(1, grid.length) * (CARD_H + GAP_Y) - GAP_Y + CURVE;
     return { nodes, edges, width, height };
   }
 

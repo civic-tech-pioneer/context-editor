@@ -39,10 +39,10 @@ svg { display: block; }
 .card.focus rect { stroke: var(--glow); stroke-width: 2.5; filter: drop-shadow(0 0 6px var(--glow)); }
 .card.new rect { stroke: var(--new); stroke-width: 3; }
 .card.changed rect { stroke: var(--changed); stroke-width: 3; }
-.card.touched rect, .edge.touched line { stroke: var(--accent); stroke-width: 3; }
-.edge line { stroke: var(--dim); stroke-width: 1.4; }
+.card.touched rect, .edge.touched line, .edge.touched path { stroke: var(--accent); stroke-width: 3; }
+.edge line, .edge path { stroke: var(--dim); stroke-width: 1.4; }
 .edge .label { fill: var(--dim); font-size: 11px; paint-order: stroke; stroke: var(--pane); stroke-width: 4px; }
-.edge.new line { stroke: var(--new); stroke-width: 3; }
+.edge.new line, .edge.new path { stroke: var(--new); stroke-width: 3; }
 .arrowhead { fill: var(--dim); }
 .doc { margin-bottom: 16px; }
 .doc h3 { margin: 0 0 4px; font-size: 16px; }
