@@ -39,6 +39,7 @@ function page(calls) {
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     alert: () => document.getElementById('alert').textContent,
+    element: (id) => document.getElementById(id),
     changed: async () => { onMessage({ type: 'changed' }); await tick(); },
     runTimers: async () => { const fs = timers.splice(0); for (const f of fs) await f(); await tick(); },
   };
@@ -58,4 +59,30 @@ test('a failed settle keeps its message after the next view succeeds', async () 
   await p.runTimers();
   assert.strictEqual(views, 2);
   assert.match(p.alert(), /settle broke/);
+});
+
+
+test('ac2_replay_returns_to_present_before_submit', async () => {
+  const calls = [];
+  const snap = { ...snapshot(false), log: [
+    { seq: 1, text: 'first', state: 'translated', changes: [] },
+    { seq: 2, text: 'second', state: 'translated', changes: [] },
+  ] };
+  const p = page(async (fn, args) => {
+    calls.push({ fn, args });
+    if (fn === 'view') return { ok: snap };
+    if (fn === 'submit') {
+      assert.strictEqual(p.element('replay-label').textContent, 'Present');
+      return { ok: 3 };
+    }
+    throw new Error(fn);
+  });
+  await p.changed();
+  const replay = p.element('replay');
+  replay.value = '1'; replay.listeners.input({ target: replay });
+  assert.strictEqual(p.element('replay-label').textContent, 'After utterance 1');
+  p.element('say').value = 'third';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  assert.strictEqual(calls.filter((c) => c.fn === 'submit').length, 1);
+  assert.strictEqual(p.element('replay-label').textContent, 'Present');
 });

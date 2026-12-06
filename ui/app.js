@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
   const MARK_MS = 2000, SETTLE_MS = 1000;
-  let snap = null, marks = new Map(), touched = new Set(), openId = null, settleTimer = null;
+  let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null, settleTimer = null;
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
 
   function el(tag, attrs, text, ns) {
@@ -56,6 +56,8 @@
     }, SETTLE_MS);
   }
 
+  function shown() { return replayAt === null ? snap : CE.replay(snap, replayAt); }
+
   function renderLog() {
     const ol = $('log');
     ol.replaceChildren();
@@ -72,16 +74,16 @@
         for (const c of chips) row.appendChild(el('span', { class: 'chip' }, c.text));
         li.appendChild(row);
       }
-      li.addEventListener('mouseenter', () => { touched = new Set(chips.flatMap((c) => c.touched)); paintTouched(); });
-      li.addEventListener('mouseleave', () => { touched = new Set(); paintTouched(); });
+      li.addEventListener('mouseenter', () => { touched = CE.touches(snap, u.seq); paintTouched(); renderPanel(); });
+      li.addEventListener('mouseleave', () => { touched = null; paintTouched(); renderPanel(); });
       ol.appendChild(li);
     }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
   }
 
   function paintTouched() {
-    for (const n of document.querySelectorAll('[data-id]')) n.classList.toggle('touched', touched.has(n.dataset.id));
-    for (const n of document.querySelectorAll('.edge')) n.classList.toggle('touched', touched.has(n.dataset.id));
+    for (const n of document.querySelectorAll('[data-id]')) n.classList.toggle('touched', touched && touched.fragments.includes(n.dataset.id));
+    for (const n of document.querySelectorAll('.edge')) n.classList.toggle('touched', touched && touched.relations.includes(n.dataset.id));
   }
 
   function wrap(text, width, lines) {
@@ -98,9 +100,10 @@
   function markClass(id) { const m = marks.get(id); return m ? ' ' + m.kind : ''; }
 
   function renderGraph() {
-    const L = CE.layout(snap);
-    const byId = new Map(snap.fragments.map((f) => [f.id, f]));
-    const focus = new Set(snap.focus);
+    const view = shown();
+    const L = CE.layout(view);
+    const byId = new Map(view.fragments.map((f) => [f.id, f]));
+    const focus = new Set(view.focus);
     const svg = el('svg', { width: L.width, height: L.height, viewBox: '0 0 ' + L.width + ' ' + L.height }, null, true);
     const defs = el('defs', {}, null, true);
     const m = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, null, true);
@@ -150,7 +153,7 @@
       }
       return li;
     };
-    for (const d of CE.outline(snap)) {
+    for (const d of CE.outline(shown())) {
       const sec = el('article', { class: 'doc' + markClass(d.id), 'data-id': d.id });
       sec.appendChild(el('h3', {}, d.body));
       const ul = el('ul');
@@ -164,7 +167,7 @@
   function openPanel(id) { openId = id; renderPanel(); }
   function renderPanel() {
     const p = $('panel');
-    const f = snap && openId && snap.fragments.find((x) => x.id === openId);
+    const f = snap && openId && shown().fragments.find((x) => x.id === openId);
     if (!f) { p.hidden = true; return; }
     p.replaceChildren();
     const close = el('button', { type: 'button', class: 'close', 'aria-label': 'Close' }, '×');
@@ -175,8 +178,15 @@
       const u = snap.log.find((x) => x.seq === v.utt);
       const d = el('div', { class: 'version' });
       d.appendChild(el('div', { class: 'vn' }, 'v' + v.n));
+      const previous = f.versions[v.n - 2];
+      if (previous) {
+        const diff = el('div', { class: 'vdiff' });
+        for (const part of CE.versionDiff(previous.body, v.body)) diff.appendChild(el('span', { class: part.kind }, part.text + ' '));
+        d.appendChild(diff);
+      }
       d.appendChild(el('div', { class: 'vbody' }, v.body));
       d.appendChild(el('div', { class: 'vutt' }, u ? '“' + u.text + '”' : 'utterance ' + v.utt));
+      if (touched && touched.versions.some((x) => x.id === f.id && x.n === v.n)) d.className += ' touched';
       p.appendChild(d);
     }
     p.hidden = false;
@@ -185,6 +195,10 @@
   function render() {
     if (!snap) return;
     renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
+    const control = $('replay');
+    control.max = String(snap.log.length);
+    control.value = String(replayAt === null ? snap.log.length : replayAt);
+    $('replay-label').textContent = replayAt === null ? 'Present' : 'After utterance ' + replayAt;
   }
 
   $('speak').addEventListener('submit', async (ev) => {
@@ -192,10 +206,17 @@
     const field = $('say');
     const text = field.value;
     if (!text.trim()) return;
+    replayAt = null; render();
     field.value = '';
     try { await api('submit', { text }); clearAlert(); } catch (e) { fail('submit', e); field.value = text; return; }
     await read();
     schedule();
+  });
+
+  $('replay').addEventListener('input', (ev) => {
+    const n = Number(ev.target.value);
+    replayAt = n >= snap.log.length ? null : n;
+    render();
   });
 
   watane.on((message) => { if (message.type === 'changed') read(); });

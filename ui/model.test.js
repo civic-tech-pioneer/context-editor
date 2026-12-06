@@ -118,3 +118,33 @@ test('ac2_chips_one_per_change', () => {
   assert.deepStrictEqual(c[1].touched, ['f7']);
   assert.deepStrictEqual(CE.chips(s, { changes: [9] })[0], { seq: 9, text: 'revise', touched: ['f4'] });
 });
+
+test('ac1_replay_folds_versions_relations_and_focus_without_changing_log', () => {
+  const s = j1();
+  s.changes.push(op(18, 3, { op: 'revise', id: 'f4', body: 'Anyone unlocks a bike in thirty seconds.' }));
+  s.fragments[3].body = 'Anyone unlocks a bike in thirty seconds.';
+  s.fragments[3].versions.push(v(2, s.fragments[3].body, 18, 3));
+  s.log.push({ seq: 3, text: 'Ten seconds is too ambitious, make it thirty.', changes: [18] });
+  const early = CE.replay(s, 1);
+  assert.strictEqual(early.log.length, 3);
+  assert.strictEqual(early.fragments.length, 4);
+  assert.strictEqual(early.fragments[3].versions.length, 2); // fixture's first line revises f4
+  assert.strictEqual(early.relations.length, 3);
+  assert.deepStrictEqual(early.focus, ['f4']);
+  assert.strictEqual(CE.replay(s, 2).fragments[3].body, 'Anyone unlocks a bike in ten seconds.');
+  assert.strictEqual(CE.replay(s, 3).fragments[3].body, 'Anyone unlocks a bike in thirty seconds.');
+});
+
+test('ac2_version_diff_and_touches_include_cause', () => {
+  const s = j1();
+  s.changes.push(op(18, 3, { op: 'revise', id: 'f4', body: 'Anyone unlocks a bike in thirty seconds.' }));
+  s.fragments[3].versions.push(v(2, 'Anyone unlocks a bike in thirty seconds.', 18, 3));
+  assert.deepStrictEqual(CE.versionDiff(s.fragments[3].versions[0].body, s.fragments[3].versions[1].body), [
+    { kind: 'same', text: 'Anyone unlocks a bike in' }, { kind: 'removed', text: 'ten' },
+    { kind: 'added', text: 'thirty' }, { kind: 'same', text: 'seconds.' },
+  ]);
+  const t = CE.touches(s, 1);
+  assert.ok(t.fragments.includes('f4'));
+  assert.ok(t.relations.includes('r3'));
+  assert.ok(t.versions.some((x) => x.id === 'f4' && x.n === 1));
+});
