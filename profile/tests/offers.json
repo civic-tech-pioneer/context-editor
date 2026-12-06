@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"deliver": "offers.profiles",
+     "returns": [{
+       "name": "context-editor",
+       "description": "Claude for the context editor: one turn, no tools",
+       "profile": "{\"backend\":\"claude\",\"max-turns\":1}"
+     }]}
+  ]
+}

@@ -1,0 +1,2 @@
+name = "Context editor profile"
+summary = "Offers the context editor's tool-less agent profile to the kernel's profile manager."
