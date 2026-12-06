@@ -60,3 +60,12 @@ svg { display: block; }
 .version { border-top: 1px solid var(--line); padding: 6px 0; }
 .vn { color: var(--dim); font-size: 12px; }
 .vutt { color: var(--dim); font-size: 12px; font-style: italic; }
+
+#replay-bar { display: flex; align-items: center; gap: 12px; padding: 6px 16px; background: var(--pane); border-bottom: 1px solid var(--line); }
+#replay { flex: 1; accent-color: var(--accent); }
+.vdiff .removed { background: color-mix(in srgb, var(--alert) 25%, transparent); text-decoration: line-through; }
+.vdiff .added { background: color-mix(in srgb, var(--new) 25%, transparent); }
+.version.touched { outline: 2px solid var(--accent); }
+
+.utt.future { opacity: .48; }
+.utt:focus-visible { outline: 2px solid var(--accent); }

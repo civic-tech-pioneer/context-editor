@@ -5,6 +5,8 @@ wit_bindgen::generate!({ path: "../wit", world: "context-editor-mod", generate_a
 mod j1;
 mod kv;
 mod model;
+#[cfg(test)]
+mod replay_fixture;
 mod store;
 mod translator;
 

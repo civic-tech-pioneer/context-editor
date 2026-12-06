@@ -621,3 +621,51 @@ mod tests {
         assert!(parse("```json\n{\"ops\":[],\"confidence\":1}\n``` and more").is_err());
     }
 }
+
+#[cfg(test)]
+mod replay_fixture {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn page_view(s: Snapshot) -> Value {
+        json!({
+            "log": s.log.iter().map(|r| json!({
+                "seq": r.utterance.seq, "text": r.utterance.text, "state": r.status.state,
+                "cause": r.status.cause, "changes": r.changes,
+            })).collect::<Vec<_>>(),
+            "changes": s.changes.iter().map(|c| json!({
+                "seq": c.seq, "utt": c.cause.utt, "op": serde_json::to_string(&c.op).unwrap(),
+            })).collect::<Vec<_>>(),
+            "fragments": s.fragments.iter().map(|f| json!({
+                "id": f.id, "kind": f.kind, "format": f.format, "body": f.body(),
+                "versions": f.versions, "retracted": f.retracted,
+            })).collect::<Vec<_>>(),
+            "relations": s.relations,
+            "focus": s.focus,
+            "pending": s.pending,
+        })
+    }
+
+    #[test]
+    fn ac3_page_replay_fixture_matches_store_after_each_utterance() {
+        kv::reset();
+        let j1: Value = serde_json::from_str(crate::j1::FIXTURE).unwrap();
+        let mut views = Vec::new();
+        views.push(page_view(snapshot()));
+        for turn in j1["turns"].as_array().unwrap() {
+            let seq = append(turn["line"].as_str().unwrap(), 0).unwrap();
+            apply(seq, &turn["answer"].to_string()).unwrap();
+            set_status(seq, "translated", None);
+            views.push(page_view(snapshot()));
+        }
+        // A fourth turn exercises relation removal, retraction of the focused fragment,
+        // and a Mermaid body in the same store-generated fixture.
+        let seq = append("The map relation is wrong. Retire the map statement; add a flow diagram.", 0).unwrap();
+        apply(seq, r#"{"confidence":0.9,"touched":["f7"],"ops":[{"op":"unrelate","id":"r7"},{"op":"retract","id":"f4"},{"op":"retract","id":"f7"},{"op":"create","id":"@flow","kind":"diagram","body":"flowchart LR; A-->B","format":"mermaid"}]}"#).unwrap();
+        set_status(seq, "translated", None);
+        views.push(page_view(snapshot()));
+        let actual = json!({ "views": views });
+        let expected: Value = serde_json::from_str(crate::replay_fixture::EXPECTED).unwrap();
+        if actual != expected { panic!("REPLAY_FIXTURE_DRIFT:{}", actual); }
+    }
+}

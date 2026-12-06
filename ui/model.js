@@ -104,6 +104,21 @@
     return out;
   }
 
+  // One rule for the ids an op touches. An unrelate's endpoints survive only in its relate change.
+  function opTouches(snapshot, op) {
+    if (op.op === 'relate' || op.op === 'unrelate') {
+      let relation = op.op === 'relate' ? op : null;
+      if (!relation) for (const c of snapshot.changes || []) {
+        let earlier;
+        try { earlier = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
+        if (earlier.op === 'relate' && earlier.id === op.id) { relation = earlier; break; }
+      }
+      return { fragments: relation ? [relation.from, relation.to] : [], relations: [op.id] };
+    }
+    if (op.op === 'focus') return { fragments: op.ids || [], relations: [] };
+    return { fragments: op.id ? [op.id] : [], relations: [] };
+  }
+
   // One chip per change of an utterance: its text and the ids it touched.
   function chips(snapshot, utterance) {
     const bySeq = new Map((snapshot.changes || []).map((c) => [c.seq, c]));
@@ -112,18 +127,82 @@
       const c = bySeq.get(seq);
       if (!c) continue;
       let op;
-      try { op = JSON.parse(c.op); } catch (e) { continue; }
-      let text = op.op, touched = [];
-      if (op.op === 'create') { text += ' ' + op.kind; touched = [op.id]; }
-      else if (op.op === 'relate') { text += ' ' + op.label; touched = [op.id, op.from, op.to]; }
-      else if (op.op === 'focus') touched = op.ids || [];
-      else touched = [op.id];
-      out.push({ seq, text, touched });
+      try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
+      const ids = opTouches(snapshot, op);
+      const text = op.op + (op.op === 'create' ? ' ' + op.kind : op.op === 'relate' ? ' ' + op.label : '');
+      out.push({ seq, text, touched: [...ids.relations, ...ids.fragments] });
     }
     return out;
   }
 
-  const CE = { layout, outline, diff, chips };
+  function replay(snapshot, through) {
+    const fragments = [], relations = [], focus = [];
+    const fs = new Map(), rs = new Map();
+    const changes = (snapshot.changes || []).filter((c) => c.utt <= through);
+    for (const change of changes) {
+      let op;
+      try { op = typeof change.op === 'string' ? JSON.parse(change.op) : change.op; } catch { continue; }
+      if (op.op === 'create') {
+        const f = { id: op.id, kind: op.kind, format: op.format || 'text', body: op.body,
+          versions: [{ n: 1, body: op.body, change: change.seq, utt: change.utt }], retracted: false };
+        fragments.push(f); fs.set(f.id, f);
+      } else if (op.op === 'revise' && fs.has(op.id)) {
+        const f = fs.get(op.id);
+        f.versions.push({ n: f.versions.length + 1, body: op.body, change: change.seq, utt: change.utt });
+        f.body = op.body;
+      } else if (op.op === 'retract' && fs.has(op.id)) {
+        fs.get(op.id).retracted = true;
+        const i = focus.indexOf(op.id); if (i !== -1) focus.splice(i, 1);
+      } else if (op.op === 'relate') {
+        const r = { id: op.id, from: op.from, to: op.to, label: op.label, change: change.seq, utt: change.utt };
+        relations.push(r); rs.set(r.id, r);
+      } else if (op.op === 'unrelate' && rs.has(op.id)) {
+        relations.splice(relations.indexOf(rs.get(op.id)), 1); rs.delete(op.id);
+      } else if (op.op === 'focus') focus.splice(0, focus.length, ...(op.ids || []));
+    }
+    return { ...snapshot, changes, fragments, relations, focus };
+  }
+
+  const MAX_DIFF_WORDS = 300;
+  function versionDiff(before, after) {
+    const a = before.match(/\S+/g) || [], b = after.match(/\S+/g) || [];
+    if (a.length > MAX_DIFF_WORDS || b.length > MAX_DIFF_WORDS)
+      return [{ kind: 'replaced', text: 'Version replaced; too long to compare word by word.' }];
+    const dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+      dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const pieces = []; let i = 0, j = 0;
+    const add = (kind, word) => {
+      if (pieces.length && pieces[pieces.length - 1].kind === kind) pieces[pieces.length - 1].text += ' ' + word;
+      else pieces.push({ kind, text: word });
+    };
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { add('same', a[i]); i++; j++; }
+      else if (i < a.length && (j === b.length || dp[i + 1][j] >= dp[i][j + 1])) add('removed', a[i++]);
+      else add('added', b[j++]);
+    }
+    return pieces;
+  }
+
+  function touches(snapshot, utt) {
+    const fragments = new Set(), relations = new Set(), versions = [];
+    for (const c of snapshot.changes || []) {
+      if (c.utt !== utt) continue;
+      let op;
+      try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
+      const ids = opTouches(snapshot, op);
+      for (const id of ids.fragments) fragments.add(id);
+      for (const id of ids.relations) relations.add(id);
+      if (op.op === 'create' || op.op === 'revise') {
+        const f = (snapshot.fragments || []).find((x) => x.id === op.id);
+        const v = f && f.versions.find((x) => x.change === c.seq);
+        if (v) versions.push({ id: op.id, n: v.n });
+      }
+    }
+    return { fragments: [...fragments], relations: [...relations], versions };
+  }
+
+  const CE = { layout, outline, diff, chips, replay, versionDiff, touches };
   globalThis.CE = CE;
   if (typeof module !== 'undefined') module.exports = CE;
 })();

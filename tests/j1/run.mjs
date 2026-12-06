@@ -6,6 +6,7 @@
 // node tests/j1/run.mjs      exit 0 pass, 1 a failed step (named), 2 a missing prerequisite.
 // AGENT_MOCK_DIR=<agentic-harness>/mock uses that mock instead of cloning the pinned commit;
 // J1_SCREENSHOT=<file.png> saves the page at the end.
+// CHROMIUM_PATH=<path> selects a system Chromium; otherwise Playwright uses its installed browser.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { request } from 'node:http';
@@ -102,7 +103,7 @@ try {
   }
 
   say('open the page in Chromium');
-  browser = await playwright.chromium.launch();
+  browser = await playwright.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const tab = await browser.newPage();
   tab.setDefaultTimeout(STEP_MS);
   await tab.goto(page.url, { waitUntil: 'domcontentloaded' });
@@ -141,6 +142,25 @@ try {
 
   say('the log shows each line with its changes');
   expect('chips for line 2', await tab.locator('.utt[data-seq="2"] .chip').count() === 8);
+  await speak(3, fx.turns[2].line);
+  say('the vision statement gets version two and history cites both lines');
+  expect('seven cards after revision', await count('.card') === 7);
+  expect('latest vision body', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in thirty seconds.'));
+  await tab.click('.card[data-id="f4"]');
+  expect('both versions', await count('#panel .version') === 2);
+  const history = await tab.locator('#panel').textContent();
+  expect('version one cause', history.includes(fx.turns[0].line));
+  expect('version two cause', history.includes(fx.turns[2].line));
+  expect('visible difference', await count('#panel .vdiff .removed') > 0 && await count('#panel .vdiff .added') > 0);
+  say('replay after the first utterance keeps the log and shows the old context');
+  await tab.locator('#replay').fill('1');
+  expect('all utterances stay in log', await count('.utt') === 3);
+  expect('four cards at first line', await count('.card') === 4);
+  expect('old vision statement', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in ten seconds.'));
+  expect('functional document not yet present', !(await tab.locator('#docs').textContent()).includes('Functional'));
+  await tab.locator('#replay').fill('3');
+  expect('latest vision restored', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in thirty seconds.'));
+
   if (process.env.J1_SCREENSHOT) await tab.screenshot({ path: process.env.J1_SCREENSHOT, fullPage: true });
   console.log('J1 PASS');
 } catch (e) {
