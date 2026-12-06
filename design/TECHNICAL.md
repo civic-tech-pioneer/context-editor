@@ -286,6 +286,7 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
+- Not protected: an agent answer's `touched` list has no length bound.
 
 ## 10. Decisions
 
