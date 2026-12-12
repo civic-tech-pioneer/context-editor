@@ -192,6 +192,27 @@ test('F-PCK-10 F-VIEW-2 outline scopes moves to each document after a part joins
   assert.deepStrictEqual(docs.map((d) => [d.id, d.children.map((c) => c.id)]), [['d1',['b','a']],['d2',['a','b']]]);
 });
 
+test('F-PCK-10 outline shows a part with two parents in one document once, as compile_document does', () => {
+  const s = { fragments: [frag('d','document','D',1,1),frag('a','statement','A',1,2),frag('b','statement','B',1,3)],
+    relations: [rel('r1','a','d','part-of',4,1),rel('r2','b','d','part-of',5,1),rel('r3','b','a','part-of',6,1)], changes: [] };
+  const tree = (n) => [n.id, n.children.map(tree)];
+  assert.deepStrictEqual(CE.outline(s).map(tree), [['d', [['a', [['b', []]]]]]]);
+});
+
+test('F-VIEW-4 replay starts from no preset or policy and folds lens removal', () => {
+  const lv = (n, stuffed, change, utt) => ({ n, stuffed, follow: [], blocked: [], change, utt });
+  const s = { fragments: [frag('f1','goal','G',1,1)], relations: [],
+    changes: [op(1,1,{op:'create',id:'f1',kind:'goal',body:'G',format:'text'}),op(2,2,{op:'preset',name:'software engineering'}),
+      op(3,2,{op:'lens',id:'l1',stuffed:['f1'],follow:[],blocked:[]}),op(4,3,{op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}}),
+      op(5,4,{op:'lens',id:'l1',stuffed:[],follow:[],blocked:[]})],
+    preset: 'software engineering',
+    lenses: [{ id:'l1', removed:true, policy:{name:'goals first',slots:[]}, ordering:[], versions:[lv(1,['f1'],3,2),lv(2,[],5,4)] }] };
+  assert.strictEqual(CE.replay(s, 1).preset, null, 'no preset before its op');
+  assert.strictEqual(CE.replay(s, 2).lenses[0].policy, null, 'no policy before its op');
+  assert.strictEqual(CE.replay(s, 3).lenses[0].removed, false, 'lens live before its removal');
+  assert.strictEqual(CE.replay(s, 4).lenses[0].removed, true);
+});
+
 test('F-VIEW-4 replay folds preset and policy choices', () => {
   const s = { ...j1(), changes: [op(1,1,{op:'preset',name:'software engineering'}),op(2,2,{op:'lens',id:'l1',stuffed:['f1'],follow:[],blocked:[]}),op(3,3,{op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}}),op(4,4,{op:'preset',name:null}),op(5,5,{op:'policy',lens:'l1',policy:null})],
     preset:null, lenses:[{id:'l1',removed:false,versions:[{n:1,stuffed:['f1'],follow:[],blocked:[],change:2,utt:2}],policy:null,ordering:[]}] };
