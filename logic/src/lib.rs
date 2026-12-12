@@ -65,6 +65,11 @@ impl Guest for Mod {
         Ok(true)
     }
 
+    async fn recover() -> Result<bool, String> {
+        guard(&caller())?;
+        Ok(store::recover_pending())
+    }
+
     async fn view() -> Result<wit::Snapshot, String> {
         guard(&caller())?;
         Ok(to_wit(store::snapshot()))
@@ -113,18 +118,17 @@ async fn translate(utt: u64) {
         Poll::Pending
     }).await;
     drop(role);
+    // A recovered or retried attempt supersedes this one. This check and the
+    // writes below share one host transaction, so concurrent writes conflict.
+    if !store::current_attempt(utt, tries) { return; }
     match result {
         Ok(answer) => match store::apply(utt, &answer.answer) {
             Ok(_) => {}
             Err(e) if e.starts_with("could not read: ") => store::set_status(
-                utt,
-                "untranslated",
-                Some(&format!("the answer could not be read: {}", &e["could not read: ".len()..])),
+                utt, "untranslated", Some("The answer could not be read. Try again."),
             ),
-            Err(e) => store::set_status(
-                utt,
-                "untranslated",
-                Some(&format!("the answer broke a rule: {e}")),
+            Err(_) => store::set_status(
+                utt, "untranslated", Some("The answer contained a change this editor cannot use. Try again."),
             ),
         },
         Err(error) => store::set_status(utt, "untranslated", Some(&role_cause(&error))),
@@ -133,11 +137,12 @@ async fn translate(utt: u64) {
 
 fn role_cause(error: &sessions::RoleError) -> String {
     match error {
-        sessions::RoleError::NotAllowed(why) => format!("no agent allowed: {why}"),
-        sessions::RoleError::Refused(why) => format!("the agent layer refused: {why}"),
-        sessions::RoleError::Unavailable(why) => format!("the agent is unavailable: {why}"),
-        sessions::RoleError::Failed(why) => format!("the agent failed: {why}"),
-        sessions::RoleError::Unreadable(why) => format!("the answer could not be read: {why}"),
+        sessions::RoleError::NotAllowed(_) => "This editor needs an allowed agent profile. Open the agent console to allow one.".into(),
+        sessions::RoleError::Refused(_) => "The agent could not take this request. Try again.".into(),
+        sessions::RoleError::Unavailable(_) => "The agent is unavailable right now. Try again.".into(),
+        sessions::RoleError::Failed(why) if why.starts_with("cancelled:") => "This translation stopped when the page closed. Try again.".into(),
+        sessions::RoleError::Failed(_) => "The agent stopped before it could finish. Try again.".into(),
+        sessions::RoleError::Unreadable(_) => "The answer could not be read. Try again.".into(),
     }
 }
 
@@ -226,6 +231,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn f_trn_6_failures_use_person_facing_causes() {
+        assert_eq!(role_cause(&sessions::RoleError::Failed("turn stopped: Stopped { limit: \"model-steps\" }".into())),
+            "The agent stopped before it could finish. Try again.");
+        assert_eq!(role_cause(&sessions::RoleError::Failed("failed".into())),
+            "The agent stopped before it could finish. Try again.");
+        assert_eq!(role_cause(&sessions::RoleError::Failed("cancelled: the page left".into())),
+            "This translation stopped when the page closed. Try again.");
+    }
+
     // #13: every export, `resolve` and `compile` included, refuses a caller other than `page`.
     // watane-dev's contract steps cannot name a caller, so this calls the real exports here.
     #[test]
@@ -242,6 +257,7 @@ mod tests {
             refused(ready(<Mod as Guest>::view()).map(|_| String::new()));
             refused(ready(<Mod as Guest>::submit("Hi.".into())).map(|_| String::new()));
             refused(ready(<Mod as Guest>::retry(1)).map(|_| String::new()));
+            refused(ready(<Mod as Guest>::recover()).map(|_| String::new()));
         }
         CALLER.with(|c| *c.borrow_mut() = "page".into());
     }

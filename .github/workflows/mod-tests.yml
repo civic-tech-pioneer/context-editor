@@ -1,5 +1,5 @@
 # The context editor's tests beyond the gate (AGENTS.md, "Tests"): the page's functions, the
-# companion profile mod, and J1 end to end on a served watane with the agentic-harness mock (slow).
+# companion profile mod, and J1 end to end on served watane with both the mock and real kernel (slow).
 # The project's own workflow, not written by the factory's sync.sh.
 name: mod-tests
 

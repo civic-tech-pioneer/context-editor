@@ -82,15 +82,16 @@ pub fn set_status(utt: u64, state: &str, cause: Option<&str>) {
     write(&format!("s/{utt}"), &s);
 }
 
-/// Turns an untranslated utterance back to pending for another try (F-TRN-6). The caller queues it.
+/// Starts a new attempt. A pending attempt may have lost its caller after its
+/// initial commit, so retry fences that attempt with a new generation (F-TRN-6).
 pub fn retry(seq: u64) -> Result<(), String> {
     if utterance(seq).is_none() {
         return Err(format!("no_utterance: there is no line {seq}"));
     }
     let mut s = status(seq).unwrap_or_default();
-    if s.state != "untranslated" {
+    if s.state != "untranslated" && s.state != "pending" {
         return Err(format!(
-            "not_untranslated: line {seq} is {}; only an untranslated line can be retried",
+            "not_untranslated: line {seq} is {}; only an unfinished line can be retried",
             s.state
         ));
     }
@@ -100,6 +101,26 @@ pub fn retry(seq: u64) -> Result<(), String> {
     s.tries += 1;
     write(&format!("s/{seq}"), &s);
     Ok(())
+}
+
+/// A fresh page has no claim on turns started by the previous page. Invalidate
+/// each attempt before making its row retriable; an old answer cannot apply.
+pub fn recover_pending() -> bool {
+    let mut changed = false;
+    for seq in 1..=load_head().utt {
+        let Some(mut s) = status(seq) else { continue };
+        if s.state != "pending" { continue; }
+        s.state = "untranslated".into();
+        s.cause = Some("This translation stopped before it could finish. Try again.".into());
+        s.tries += 1;
+        write(&format!("s/{seq}"), &s);
+        changed = true;
+    }
+    changed
+}
+
+pub fn current_attempt(seq: u64, tries: u32) -> bool {
+    status(seq).is_some_and(|s| s.state == "pending" && s.tries == tries)
 }
 
 /// The open question: the utterance that asked, its question and its proposals (TECHNICAL 4 step 5).
@@ -979,20 +1000,36 @@ mod tests {
     }
 
     #[test]
-    fn ac6_retry_requeues_only_an_untranslated_line() {
+    fn ac6_retry_requeues_an_unfinished_line_and_fences_old_attempt() {
         fresh();
         append("line", 1).expect("append");
-        let before = kv::dump();
-        assert!(retry(1).unwrap_err().starts_with("not_untranslated"));
+        assert!(current_attempt(1, 0));
+        retry(1).expect("retry pending after a dropped caller");
+        assert!(!current_attempt(1, 0), "the old turn must not apply");
+        assert!(current_attempt(1, 1));
         assert!(retry(9).unwrap_err().starts_with("no_utterance"));
-        assert_eq!(kv::dump(), before);
         set_status(1, "untranslated", Some("the agent failed: x"));
         retry(1).expect("retry");
         let st = status(1).expect("status");
-        assert_eq!((st.state.as_str(), st.cause, st.tries), ("pending", None, 1));
+        assert_eq!((st.state.as_str(), st.cause, st.tries), ("pending", None, 2));
         set_status(1, "untranslated", Some("again"));
         retry(1).expect("retry");
-        assert_eq!(status(1).map(|s| s.tries), Some(2));
+        assert_eq!(status(1).map(|s| s.tries), Some(3));
+    }
+
+    #[test]
+    fn regress_s465_new_page_recovers_stranded_line_and_fences_old_answer() {
+        fresh();
+        append("line", 1).expect("append");
+        assert!(recover_pending());
+        let s = status(1).expect("status");
+        assert_eq!(s.state, "untranslated");
+        assert!(s.cause.unwrap().contains("Try again"));
+        assert!(!current_attempt(1, 0));
+        retry(1).expect("retry recovered line");
+        assert!(current_attempt(1, 2));
+        assert!(recover_pending()); // a new page may recover this retry too
+        assert!(!current_attempt(1, 2));
     }
 
     #[test]

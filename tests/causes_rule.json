@@ -31,7 +31,7 @@
           "fragments": [],
           "log": [
             {
-              "cause": "the answer broke a rule: op 1: not an op of the closed set: unknown variant `teleport`, expected one of `create`, `revise`, `retract`, `relate`, `unrelate`, `focus`, `move`, `ask`, `lens`",
+              "cause": "The answer contained a change this editor cannot use. Try again.",
               "changes": [],
               "seq": 1,
               "state": "untranslated",

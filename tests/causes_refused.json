@@ -29,7 +29,7 @@
           "fragments": [],
           "log": [
             {
-              "cause": "the agent layer refused: profile: this role has tools",
+              "cause": "The agent could not take this request. Try again.",
               "changes": [],
               "seq": 1,
               "state": "untranslated",

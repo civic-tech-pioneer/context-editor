@@ -150,18 +150,31 @@ A translation in progress is an utterance in state `pending` (F-TRN-7).
 `submit` appends the line and commits this state, then awaits one
 `sessions.role-turn` with key `context-editor:utt:<seq>`, profile
 `context-editor`, and the plain text prompt. It applies the returned answer
-through the store's validation. `retry` moves an untranslated line to pending,
+through the store's validation. `retry` moves an unfinished line to pending,
 commits, and awaits a new turn under key `context-editor:utt:<seq>:<tries>`.
+Before each turn, `sessions.profiles` registers this mod as a kernel client so
+the console can pin its profile (agentic-harness TECHNICAL 2.3, 9.10). A fresh
+page marks pending calls from its predecessor untranslated with a retry cause;
+retry also accepts a pending call whose caller was lost. Each recovery or retry
+advances an attempt number, and an older answer cannot apply after that number
+changes.
 The page serializes its submitted and retried lines, so the next prompt sees
 the previous line's checked changes, while its views, replay and history stay
 responsive. Its queued lines are displayed as waiting. It re-reads on host
 `changed` messages and after each awaited call; it never polls for a turn.
+The active submit or retry is shown as translating from its page queue until
+the awaited call returns; it does not depend on a mid-call host `changed`.
+Known limits: two tabs can race within one turn and one host state conflict may
+trap; opening a second tab can also supersede the first tab's pending turn.
+The attempt number prevents both answers applying. A line queued only
+in the page can be lost on reload before its submit begins.
 
 A typed `role-error` becomes an untranslated status with a cause in the
-person's words: "no agent allowed", "the agent layer refused", "the agent is
-unavailable", "the agent failed", or "the answer could not be read". A
-completed answer that fails the closed op check says "the answer broke a
-rule". The store keeps the utterance and its retry count. The kernel's
+person's words that explains whether a profile must be allowed, the agent is
+unavailable, or the translation stopped. Internal error and parser details
+stay out of the page. A completed answer that fails the closed op check says
+the answer contained a change the editor cannot use. The store keeps the
+utterance and its retry count. The kernel's
 deadline or Stop returns a failed turn through C5-async.
 
 The profile: a tool-less `context-editor` profile, offered by the
@@ -311,6 +324,8 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
+- Not protected: until agentic-harness#298 collects the companion offer, the
+  person stores their own profile; a profile with tools is their own setting.
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 - Not protected: a page slowed by a very long history (many versions or many relation changes).
