@@ -211,6 +211,19 @@ mod tests {
         assert!(!p.contains("\"contradicts\""));
     }
 
+    #[test]
+    fn move_offers_a_document_as_its_ordering() {
+        let p = prompt(&Snapshot::default(), &[], None, 1, "Put the map section first");
+        assert!(p.contains("document id"), "{p}");
+    }
+
+    #[test]
+    fn regress_s470_no_preset_prompt_assumes_software_engineering() {
+        let p = prompt(&Snapshot::default(), &[], None, 1, "A gardening context");
+        assert!(!p.contains("Vision, Functional, Technical"), "{p}");
+        assert!(!p.contains("realises"), "{p}");
+    }
+
     // #15: the whole closed op set on every turn, inside the instructions.
     #[test]
     fn lens_and_move_ops_are_offered_always_before_the_data() {

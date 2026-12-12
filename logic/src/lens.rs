@@ -198,6 +198,19 @@ mod tests {
     }
 
     #[test]
+    fn a_part_related_later_is_last_in_its_section() {
+        let mut f = Fold::default();
+        for (id,kind,body) in [("d","functional","Functional"),("s","section","Map"),("x","statement","Old"),("a","statement","First")] {
+            add(&mut f, 1, Op::Create { id:id.into(),kind:kind.into(),body:body.into(),format:"text".into() });
+        }
+        for (n,from,to) in [("r1","s","d"),("r2","a","s"),("r3","x","s")] {
+            add(&mut f, 2, Op::Relate {id:n.into(),from:from.into(),to:to.into(),label:"part-of".into()});
+        }
+        let text = compile_document(&f,"d");
+        assert!(text.find("First").unwrap() < text.find("Old").unwrap(), "{text}");
+    }
+
+    #[test]
     fn multiline_body_keeps_heading_on_one_line() {
         let mut f = Fold::default();
         add(&mut f, 1, Op::Create {id:"s".into(),kind:"section".into(),body:"Map".into(),format:"text".into()});
