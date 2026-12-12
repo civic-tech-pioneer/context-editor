@@ -61,6 +61,14 @@ fn compile_members(fold: &Fold, members: Vec<String>, moves: &[crate::model::Ord
     let selected: BTreeSet<_> = members.iter().cloned().collect();
     let creation: BTreeMap<_, _> = fold.index.fragments.iter().enumerate().map(|(i,id)| (id.clone(),i)).collect();
     let docs: BTreeMap<_, _> = members.iter().map(|id| (id.clone(),doc(id,fold))).collect();
+    let mut authored = BTreeMap::new();
+    for document in docs.values().collect::<BTreeSet<_>>() {
+        if fold.fragments.get(document).is_some_and(|f| is_document(&f.kind)) {
+            for (position, id) in document_entries(fold, document).into_iter().enumerate() {
+                authored.insert(id, position);
+            }
+        }
+    }
     let slot = |id: &String| -> usize {
         let kind = fold.fragments.get(id).map(|f| f.kind.as_str()).unwrap_or("");
         policy.and_then(|p| p.slots.iter().position(|s| s.kinds.iter().any(|k| k == kind)))
@@ -80,7 +88,7 @@ fn compile_members(fold: &Fold, members: Vec<String>, moves: &[crate::model::Ord
         let previous_doc = ordered.last().and_then(|id| docs.get(id));
         let next = candidates.iter().min_by_key(|id| {
             let same = previous_doc.is_some_and(|d| Some(d) == docs.get(*id));
-            (!same, docs.get(*id).and_then(|d| creation.get(d)).copied().unwrap_or(usize::MAX), creation.get(*id).copied().unwrap_or(usize::MAX))
+            (!same, docs.get(*id).and_then(|d| creation.get(d)).copied().unwrap_or(usize::MAX), authored.get(*id).or_else(|| creation.get(*id)).copied().unwrap_or(usize::MAX))
         }).unwrap().clone();
         remaining.retain(|id| id != &next); ordered.push(next);
     }
@@ -116,6 +124,10 @@ pub fn parent(fold: &Fold, id: &str) -> Option<String> {
 
 /// Authored moves reorder siblings; a newly related part remains last in its section.
 pub fn compile_document(fold: &Fold, document: &str) -> String {
+    render(fold, document_entries(fold, document))
+}
+
+fn document_entries(fold: &Fold, document: &str) -> Vec<String> {
     let selected: BTreeSet<_> = document_members(fold, document).into_iter().collect();
     let moves = fold.index.document_order.get(document);
     let mut ordered = Vec::new();
@@ -123,7 +135,12 @@ pub fn compile_document(fold: &Fold, document: &str) -> String {
     fn walk(fold: &Fold, at: &str, selected: &BTreeSet<String>, moves: Option<&Vec<crate::model::OrderMove>>, ordered: &mut Vec<String>, seen: &mut BTreeSet<String>) {
         if !seen.insert(at.to_string()) { return; }
         ordered.push(at.to_string());
-        let mut children: Vec<String> = fold.index.fragments.iter().filter(|id| selected.contains(*id) && fold.relations.values().any(|r| r.label == "part-of" && r.from == **id && r.to == at)).cloned().collect();
+        // Part-of relation order is authored insertion order, including a part related later.
+        let mut children: Vec<String> = fold.index.relations.iter().filter_map(|id| fold.relations.get(id))
+            .filter(|r| r.label == "part-of" && r.to == at && selected.contains(&r.from))
+            .map(|r| r.from.clone()).collect();
+        let mut unique = BTreeSet::new();
+        children.retain(|id| unique.insert(id.clone()));
         if let Some(moves) = moves { for m in moves {
             if !children.contains(&m.entry) { continue; }
             children.retain(|id| id != &m.entry);
@@ -133,7 +150,7 @@ pub fn compile_document(fold: &Fold, document: &str) -> String {
         for child in children { walk(fold, &child, selected, moves, ordered, seen); }
     }
     if selected.contains(document) { walk(fold, document, &selected, moves, &mut ordered, &mut seen); }
-    render(fold, ordered)
+    ordered
 }
 
 fn render(fold: &Fold, ordered: Vec<String>) -> String {
@@ -208,6 +225,47 @@ mod tests {
         }
         let text = compile_document(&f,"d");
         assert!(text.find("First").unwrap() < text.find("Old").unwrap(), "{text}");
+    }
+
+    #[test]
+    fn s470_r1_lens_cut_uses_document_relation_order_for_ties() {
+        let mut f = Fold::default();
+        for (id,kind) in [("doc","document"),("old","statement"),("first","statement")] {
+            add(&mut f, 1, Op::Create {id:id.into(),kind:kind.into(),body:id.into(),format:"text".into()});
+        }
+        add(&mut f, 2, Op::Relate {id:"r1".into(),from:"first".into(),to:"doc".into(),label:"part-of".into()});
+        add(&mut f, 3, Op::Relate {id:"r2".into(),from:"old".into(),to:"doc".into(),label:"part-of".into()});
+        add(&mut f, 4, Op::Lens {id:"l1".into(),stuffed:vec!["doc".into(),"old".into(),"first".into()],follow:vec![],blocked:vec![]});
+        let text = compile(&f,f.lenses.get("l1").unwrap());
+        assert!(text.find("first").unwrap() < text.find("old").unwrap(), "{text}");
+    }
+
+    #[test]
+    fn s470_r1_dependency_wins_inside_a_policy_slot() {
+        let mut f = Fold::default();
+        for id in ["dependent", "needed"] {
+            add(&mut f, 1, Op::Create {id:id.into(),kind:"goal".into(),body:id.into(),format:"text".into()});
+        }
+        add(&mut f, 2, Op::Relate {id:"r1".into(),from:"dependent".into(),to:"needed".into(),label:"realises".into()});
+        add(&mut f, 3, Op::Lens {id:"l1".into(),stuffed:vec!["dependent".into(),"needed".into()],follow:vec![],blocked:vec![]});
+        add(&mut f, 4, Op::Policy {lens:"l1".into(),policy:Some(crate::model::Policy {name:"goals".into(),slots:vec![crate::model::PolicySlot {slot:"goal".into(),kinds:vec!["goal".into()]}]})});
+        let cut = compile(&f,f.lenses.get("l1").unwrap());
+        assert!(cut.find("needed").unwrap() < cut.find("dependent").unwrap(), "{cut}");
+    }
+
+    #[test]
+    fn s470_r1_document_move_changes_only_its_document() {
+        let mut f = Fold::default();
+        for (id,kind) in [("d1","document"),("d2","document"),("a","statement"),("b","statement"),("c","statement"),("d","statement")] {
+            add(&mut f, 1, Op::Create {id:id.into(),kind:kind.into(),body:id.into(),format:"text".into()});
+        }
+        for (id,from,to) in [("r1","a","d1"),("r2","b","d1"),("r3","c","d2"),("r4","d","d2")] {
+            add(&mut f, 2, Op::Relate {id:id.into(),from:from.into(),to:to.into(),label:"part-of".into()});
+        }
+        let before = compile_document(&f,"d2");
+        add(&mut f, 3, Op::Move {ordering:"d1".into(),entry:"b".into(),after:None});
+        assert!(compile_document(&f,"d1").find("\n\nb").unwrap() < compile_document(&f,"d1").find("\n\na").unwrap());
+        assert_eq!(compile_document(&f,"d2"), before);
     }
 
     #[test]

@@ -38,12 +38,12 @@ The ops, a closed set:
 - {"op":"lens","id":"@<name> or <lens id>","stuffed":["<fragment id>", ...],"follow":["<relation label>", ...],"blocked":["<fragment id or label>", ...]}  a lens: a new one gets @name, an existing id changes it, three empty lists remove it
 - {"op":"preset","name":"software engineering" or null}  choose the context preset, or none
 - {"op":"policy","lens":"<lens id>","policy":{"name":"<name>","slots":[{"slot":"<name>","kinds":["<kind>"]}]} or null}  choose a named cut policy, or none
-- {"op":"move","ordering":"<lens id>","entry":"<fragment id>","after":"<fragment id>" or null}  reorder that lens's cut only: the entry after the named member, or first when after is null
+- {"op":"move","ordering":"<lens id or document id>","entry":"<fragment id>","after":"<fragment id>" or null}  reorder a lens cut, or move a document part among siblings within one section; after null places it first
 Rules:
 - A new fragment or relation gets a temporary name that starts with @ (such as @goal); later ops in the same answer refer to it by that name. Existing fragments and relations are referred to by their ids from the context. Never invent other ids.
 - Make the smallest set of changes that matches the line. Change an existing fragment instead of creating a near copy.
-- Projects, documents and sections are fragments: a section is part-of its document, a document part-of its project; a statement is part-of its section. Every relation points from the part to the whole for part-of, and from the realising fragment to the realised one for realises.
-- A document's body is its title (Vision, Functional, Technical); a section's body is its heading; a statement's body is the statement as a full sentence.
+- Projects, documents and sections are fragments: a section is part-of its document, a document part-of its project; a statement is part-of its section. A part-of relation points from the part to the whole; other labels follow the person's meaning.
+- A document's body is its title; a section's body is its heading; a statement's body is the statement as a full sentence.
 - Prefer the chosen preset's kinds and labels when they fit. With no preset, use kinds and labels that fit the person's words without assuming software engineering. Any kind or label is allowed.
 - Move the focus to the newest statement or fragment the line is about, also when it lies outside the current focus, such as another project.
 - When the context holds an open question, read the line first as its answer: give the ops that match the answer (the proposals kept, changed, or none of them).
@@ -138,7 +138,7 @@ pub fn prompt(
         "focus": view.focus,
         "kinds in use": kinds,
         "labels in use": labels,
-        "preset": view.preset.as_deref().map(|name| if name == "software engineering" { preset() } else { json!({"name":name}) }),
+        "preset": view.preset.as_ref().map(|_| preset()),
         "recent lines": recent,
     });
     if !view.lenses.is_empty() {

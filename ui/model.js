@@ -2,6 +2,8 @@
 (function () {
   const CARD_W = 200, CARD_H = 84, GAP_X = 28, GAP_Y = 76, PAD = 24, CURVE = 44;
 
+  function isDocument(kind) { return ['document', 'vision', 'functional', 'technical'].includes(kind); }
+
   function live(snapshot) {
     const frags = (snapshot.fragments || []).filter((f) => !f.retracted);
     const ids = new Set(frags.map((f) => f.id));
@@ -9,27 +11,29 @@
     return { frags, ids, rels };
   }
 
-  // part-of children in creation order
+  // part-of children in relation order
   function childMap(frags, rels, changes = []) {
     const kids = new Map(), parent = new Map();
-    const order = new Map(frags.map((f, i) => [f.id, i]));
     for (const r of rels) {
       if (r.label !== 'part-of') continue;
       if (!parent.has(r.from)) parent.set(r.from, r.to);
       if (!kids.has(r.to)) kids.set(r.to, []);
-      kids.get(r.to).push(r.from);
+      if (!kids.get(r.to).includes(r.from)) kids.get(r.to).push(r.from);
     }
-    for (const list of kids.values()) list.sort((a, b) => order.get(a) - order.get(b));
-    // Document moves are cited changes. Apply only among siblings; later additions remain last.
+    // Keep only the last move for each entry, in the order of those last moves.
+    const latestMoves = new Map();
     for (const c of changes) {
       let op; try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
-      if (op.op !== 'move' || !frags.some((f) => f.id === op.ordering && ['document', 'vision', 'functional', 'technical'].includes(f.kind))) continue;
+      if (op.op !== 'move' || !frags.some((f) => f.id === op.ordering && isDocument(f.kind))) continue;
+      const key = op.ordering + '\0' + op.entry;
+      latestMoves.delete(key); latestMoves.set(key, op);
+    }
+    for (const op of latestMoves.values()) {
       const p = parent.get(op.entry), siblings = kids.get(p);
       if (!siblings || !siblings.includes(op.entry)) continue;
-      if (op.after && (parent.get(op.after) !== p || op.after === op.entry)) continue;
       siblings.splice(siblings.indexOf(op.entry), 1);
-      const at = op.after ? siblings.indexOf(op.after) + 1 : 0;
-      siblings.splice(at, 0, op.entry);
+      const after = op.after && parent.get(op.after) === p ? siblings.indexOf(op.after) : -1;
+      siblings.splice(after + 1, 0, op.entry);
     }
     return { kids, parent };
   }
@@ -96,9 +100,9 @@
     const docs = [];
     for (const p of frags) {
       if (p.kind !== 'project') continue;
-      for (const d of kids.get(p.id) || []) docs.push({ ...node(d), project: p.id });
+      for (const d of kids.get(p.id) || []) if (isDocument(byId.get(d)?.kind)) docs.push({ ...node(d), project: p.id });
     }
-    for (const f of frags) if (['document', 'vision', 'functional', 'technical'].includes(f.kind) && !parent.has(f.id) && !seen.has(f.id)) docs.push(node(f.id));
+    for (const f of frags) if (isDocument(f.kind) && !parent.has(f.id) && !seen.has(f.id)) docs.push(node(f.id));
     return docs;
   }
 
@@ -141,7 +145,7 @@
       let op;
       try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
       const ids = opTouches(snapshot, op);
-      const text = op.op + (op.op === 'create' ? ' ' + op.kind : op.op === 'relate' ? ' ' + op.label : '');
+      const text = op.op + (op.op === 'create' ? ' ' + op.kind : op.op === 'relate' ? ' ' + op.label : op.op === 'preset' ? ' ' + (op.name || 'none') : op.op === 'policy' ? ' ' + op.lens + ': ' + (op.policy?.name || 'none') : '');
       out.push({ seq, text, touched: [...ids.relations, ...ids.fragments] });
     }
     return out;
@@ -245,7 +249,7 @@
     return snapshot.question == null ? null : asking(snapshot, snapshot.question);
   }
 
-  const CE = { asking, question, layout, outline, diff, chips, replay, versionDiff, touches };
+  const CE = { asking, question, isDocument, layout, outline, diff, chips, replay, versionDiff, touches };
   globalThis.CE = CE;
   if (typeof module !== 'undefined') module.exports = CE;
 })();

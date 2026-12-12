@@ -531,10 +531,10 @@ fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fol
                 if !work.lenses.get(&real).is_some_and(|l| !l.removed) { return Err(at(format!("no lens `{lens}`"))); }
                 if let Some(p) = policy {
                     name_ok("policy name", &p.name).map_err(at)?;
-                    if p.slots.is_empty() || p.slots.len() > MAX_OPS { return Err(at("policy needs 1..MAX_OPS slots".into())); }
+                    if p.slots.is_empty() || p.slots.len() > 16 { return Err(at("policy needs 1..16 slots".into())); }
                     for slot in &p.slots {
                         name_ok("slot", &slot.slot).map_err(at)?;
-                        if slot.kinds.is_empty() || slot.kinds.len() > MAX_OPS { return Err(at("slot needs kinds".into())); }
+                        if slot.kinds.is_empty() || slot.kinds.len() > 16 { return Err(at("slot needs 1..16 kinds".into())); }
                         for kind in &slot.kinds { name_ok("kind", kind).map_err(at)?; }
                     }
                 }
@@ -715,6 +715,22 @@ mod tests {
         assert!(crate::lens::compile_document(&load_fold(), "f1").find("Second").unwrap() < crate::lens::compile_document(&load_fold(), "f1").find("First").unwrap());
         append("Outside", 3).unwrap();
         assert!(apply(3, r#"{"ops":[{"op":"move","ordering":"f1","entry":"f1"}],"confidence":0.9}"#).is_err());
+    }
+
+    #[test]
+    fn s470_r1_policy_caps_slots_and_kinds_at_16() {
+        fresh();
+        append("make lens", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@a","kind":"goal","body":"A"},{"op":"lens","id":"@l","stuffed":["@a"],"follow":[],"blocked":[]}],"confidence":0.9}"#).unwrap();
+        let slot = |n: usize| serde_json::json!({"slot":"s","kinds":(0..n).map(|i|format!("k{i}")).collect::<Vec<_>>()});
+        let answer = |slots: Vec<serde_json::Value>| serde_json::json!({"ops":[{"op":"policy","lens":"l1","policy":{"name":"bounded","slots":slots}}],"confidence":0.9}).to_string();
+        append("16 by 16", 2).unwrap();
+        apply(2, &answer((0..16).map(|_|slot(16)).collect())).unwrap();
+        append("17 slots", 3).unwrap();
+        assert!(apply(3, &answer((0..17).map(|_|slot(1)).collect())).unwrap_err().contains("1..16 slots"));
+        append("17 kinds", 4).unwrap();
+        assert!(apply(4, &answer(vec![slot(17)])).unwrap_err().contains("1..16 kinds"));
+        assert_eq!(load_fold().lenses["l1"].policy.as_ref().unwrap().slots.len(), 16);
     }
 
     // F-REL-5, F-REL-6: preset is a cited choice and survives a new fold read.

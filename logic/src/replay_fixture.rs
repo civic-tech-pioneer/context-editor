@@ -12,43 +12,48 @@ pub const EXPECTED: &str = r###"{
     {
       "changes": [
         {
-          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
+          "op": "{\"op\":\"preset\",\"name\":\"software engineering\"}",
           "seq": 1,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
           "seq": 2,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
           "seq": 3,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 4,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
           "seq": 5,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
           "seq": 6,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
           "seq": 7,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
           "seq": 8,
+          "utt": 1
+        },
+        {
+          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "seq": 9,
           "utt": 1
         }
       ],
@@ -65,7 +70,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "bike sharing",
-              "change": 1,
+              "change": 2,
               "n": 1,
               "utt": 1
             }
@@ -80,7 +85,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Vision",
-              "change": 2,
+              "change": 3,
               "n": 1,
               "utt": 1
             }
@@ -95,7 +100,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Goal",
-              "change": 4,
+              "change": 5,
               "n": 1,
               "utt": 1
             }
@@ -110,7 +115,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Anyone unlocks a bike in ten seconds.",
-              "change": 6,
+              "change": 7,
               "n": 1,
               "utt": 1
             }
@@ -128,17 +133,18 @@ pub const EXPECTED: &str = r###"{
             5,
             6,
             7,
-            8
+            8,
+            9
           ],
           "seq": 1,
           "state": "translated",
-          "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+          "text": "Use the software engineering preset. New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
         }
       ],
       "pending": false,
       "relations": [
         {
-          "change": 3,
+          "change": 4,
           "from": "f2",
           "id": "r1",
           "label": "part-of",
@@ -146,7 +152,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 5,
+          "change": 6,
           "from": "f3",
           "id": "r2",
           "label": "part-of",
@@ -154,7 +160,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 7,
+          "change": 8,
           "from": "f4",
           "id": "r3",
           "label": "part-of",
@@ -166,83 +172,88 @@ pub const EXPECTED: &str = r###"{
     {
       "changes": [
         {
-          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
+          "op": "{\"op\":\"preset\",\"name\":\"software engineering\"}",
           "seq": 1,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
           "seq": 2,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
           "seq": 3,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 4,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
           "seq": 5,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
           "seq": 6,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
           "seq": 7,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
           "seq": 8,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
           "seq": 9,
-          "utt": 2
+          "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
           "seq": 10,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 11,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
           "seq": 12,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
           "seq": 13,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
           "seq": 14,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
           "seq": 15,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
           "seq": 16,
+          "utt": 2
+        },
+        {
+          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
+          "seq": 17,
           "utt": 2
         }
       ],
@@ -259,7 +270,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "bike sharing",
-              "change": 1,
+              "change": 2,
               "n": 1,
               "utt": 1
             }
@@ -274,7 +285,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Vision",
-              "change": 2,
+              "change": 3,
               "n": 1,
               "utt": 1
             }
@@ -289,7 +300,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Goal",
-              "change": 4,
+              "change": 5,
               "n": 1,
               "utt": 1
             }
@@ -304,7 +315,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Anyone unlocks a bike in ten seconds.",
-              "change": 6,
+              "change": 7,
               "n": 1,
               "utt": 1
             }
@@ -319,7 +330,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Functional",
-              "change": 9,
+              "change": 10,
               "n": 1,
               "utt": 2
             }
@@ -334,7 +345,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Map",
-              "change": 11,
+              "change": 12,
               "n": 1,
               "utt": 2
             }
@@ -349,7 +360,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "The app shows nearby bikes on a map.",
-              "change": 13,
+              "change": 14,
               "n": 1,
               "utt": 2
             }
@@ -367,23 +378,24 @@ pub const EXPECTED: &str = r###"{
             5,
             6,
             7,
-            8
+            8,
+            9
           ],
           "seq": 1,
           "state": "translated",
-          "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+          "text": "Use the software engineering preset. New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
         },
         {
           "cause": null,
           "changes": [
-            9,
             10,
             11,
             12,
             13,
             14,
             15,
-            16
+            16,
+            17
           ],
           "seq": 2,
           "state": "translated",
@@ -393,7 +405,7 @@ pub const EXPECTED: &str = r###"{
       "pending": false,
       "relations": [
         {
-          "change": 3,
+          "change": 4,
           "from": "f2",
           "id": "r1",
           "label": "part-of",
@@ -401,7 +413,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 5,
+          "change": 6,
           "from": "f3",
           "id": "r2",
           "label": "part-of",
@@ -409,7 +421,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 7,
+          "change": 8,
           "from": "f4",
           "id": "r3",
           "label": "part-of",
@@ -417,7 +429,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 10,
+          "change": 11,
           "from": "f5",
           "id": "r4",
           "label": "part-of",
@@ -425,7 +437,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 12,
+          "change": 13,
           "from": "f6",
           "id": "r5",
           "label": "part-of",
@@ -433,7 +445,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 14,
+          "change": 15,
           "from": "f7",
           "id": "r6",
           "label": "part-of",
@@ -441,7 +453,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 15,
+          "change": 16,
           "from": "f7",
           "id": "r7",
           "label": "realises",
@@ -453,93 +465,98 @@ pub const EXPECTED: &str = r###"{
     {
       "changes": [
         {
-          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
+          "op": "{\"op\":\"preset\",\"name\":\"software engineering\"}",
           "seq": 1,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
           "seq": 2,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
           "seq": 3,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 4,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
           "seq": 5,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
           "seq": 6,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
           "seq": 7,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
           "seq": 8,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
           "seq": 9,
-          "utt": 2
+          "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
           "seq": 10,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 11,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
           "seq": 12,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
           "seq": 13,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
           "seq": 14,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
           "seq": 15,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
           "seq": 16,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"revise\",\"id\":\"f4\",\"body\":\"Anyone unlocks a bike in thirty seconds.\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
           "seq": 17,
+          "utt": 2
+        },
+        {
+          "op": "{\"op\":\"revise\",\"id\":\"f4\",\"body\":\"Anyone unlocks a bike in thirty seconds.\"}",
+          "seq": 18,
           "utt": 3
         },
         {
           "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
-          "seq": 18,
+          "seq": 19,
           "utt": 3
         }
       ],
@@ -556,7 +573,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "bike sharing",
-              "change": 1,
+              "change": 2,
               "n": 1,
               "utt": 1
             }
@@ -571,7 +588,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Vision",
-              "change": 2,
+              "change": 3,
               "n": 1,
               "utt": 1
             }
@@ -586,7 +603,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Goal",
-              "change": 4,
+              "change": 5,
               "n": 1,
               "utt": 1
             }
@@ -601,13 +618,13 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Anyone unlocks a bike in ten seconds.",
-              "change": 6,
+              "change": 7,
               "n": 1,
               "utt": 1
             },
             {
               "body": "Anyone unlocks a bike in thirty seconds.",
-              "change": 17,
+              "change": 18,
               "n": 2,
               "utt": 3
             }
@@ -622,7 +639,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Functional",
-              "change": 9,
+              "change": 10,
               "n": 1,
               "utt": 2
             }
@@ -637,7 +654,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Map",
-              "change": 11,
+              "change": 12,
               "n": 1,
               "utt": 2
             }
@@ -652,7 +669,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "The app shows nearby bikes on a map.",
-              "change": 13,
+              "change": 14,
               "n": 1,
               "utt": 2
             }
@@ -670,23 +687,24 @@ pub const EXPECTED: &str = r###"{
             5,
             6,
             7,
-            8
+            8,
+            9
           ],
           "seq": 1,
           "state": "translated",
-          "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+          "text": "Use the software engineering preset. New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
         },
         {
           "cause": null,
           "changes": [
-            9,
             10,
             11,
             12,
             13,
             14,
             15,
-            16
+            16,
+            17
           ],
           "seq": 2,
           "state": "translated",
@@ -695,8 +713,8 @@ pub const EXPECTED: &str = r###"{
         {
           "cause": null,
           "changes": [
-            17,
-            18
+            18,
+            19
           ],
           "seq": 3,
           "state": "translated",
@@ -706,7 +724,7 @@ pub const EXPECTED: &str = r###"{
       "pending": false,
       "relations": [
         {
-          "change": 3,
+          "change": 4,
           "from": "f2",
           "id": "r1",
           "label": "part-of",
@@ -714,7 +732,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 5,
+          "change": 6,
           "from": "f3",
           "id": "r2",
           "label": "part-of",
@@ -722,7 +740,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 7,
+          "change": 8,
           "from": "f4",
           "id": "r3",
           "label": "part-of",
@@ -730,7 +748,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 10,
+          "change": 11,
           "from": "f5",
           "id": "r4",
           "label": "part-of",
@@ -738,7 +756,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 12,
+          "change": 13,
           "from": "f6",
           "id": "r5",
           "label": "part-of",
@@ -746,7 +764,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 14,
+          "change": 15,
           "from": "f7",
           "id": "r6",
           "label": "part-of",
@@ -754,7 +772,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 15,
+          "change": 16,
           "from": "f7",
           "id": "r7",
           "label": "realises",
@@ -766,118 +784,123 @@ pub const EXPECTED: &str = r###"{
     {
       "changes": [
         {
-          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
+          "op": "{\"op\":\"preset\",\"name\":\"software engineering\"}",
           "seq": 1,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"project\",\"body\":\"bike sharing\",\"format\":\"text\"}",
           "seq": 2,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"vision\",\"body\":\"Vision\",\"format\":\"text\"}",
           "seq": 3,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r1\",\"from\":\"f2\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 4,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f3\",\"kind\":\"section\",\"body\":\"Goal\",\"format\":\"text\"}",
           "seq": 5,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r2\",\"from\":\"f3\",\"to\":\"f2\",\"label\":\"part-of\"}",
           "seq": 6,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f4\",\"kind\":\"statement\",\"body\":\"Anyone unlocks a bike in ten seconds.\",\"format\":\"text\"}",
           "seq": 7,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r3\",\"from\":\"f4\",\"to\":\"f3\",\"label\":\"part-of\"}",
           "seq": 8,
           "utt": 1
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
           "seq": 9,
-          "utt": 2
+          "utt": 1
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f5\",\"kind\":\"functional\",\"body\":\"Functional\",\"format\":\"text\"}",
           "seq": 10,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r4\",\"from\":\"f5\",\"to\":\"f1\",\"label\":\"part-of\"}",
           "seq": 11,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f6\",\"kind\":\"section\",\"body\":\"Map\",\"format\":\"text\"}",
           "seq": 12,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r5\",\"from\":\"f6\",\"to\":\"f5\",\"label\":\"part-of\"}",
           "seq": 13,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
+          "op": "{\"op\":\"create\",\"id\":\"f7\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
           "seq": 14,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
+          "op": "{\"op\":\"relate\",\"id\":\"r6\",\"from\":\"f7\",\"to\":\"f6\",\"label\":\"part-of\"}",
           "seq": 15,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
+          "op": "{\"op\":\"relate\",\"id\":\"r7\",\"from\":\"f7\",\"to\":\"f4\",\"label\":\"realises\"}",
           "seq": 16,
           "utt": 2
         },
         {
-          "op": "{\"op\":\"revise\",\"id\":\"f4\",\"body\":\"Anyone unlocks a bike in thirty seconds.\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f7\"]}",
           "seq": 17,
-          "utt": 3
+          "utt": 2
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
+          "op": "{\"op\":\"revise\",\"id\":\"f4\",\"body\":\"Anyone unlocks a bike in thirty seconds.\"}",
           "seq": 18,
           "utt": 3
         },
         {
-          "op": "{\"op\":\"unrelate\",\"id\":\"r7\"}",
+          "op": "{\"op\":\"focus\",\"ids\":[\"f4\"]}",
           "seq": 19,
-          "utt": 4
+          "utt": 3
         },
         {
-          "op": "{\"op\":\"retract\",\"id\":\"f4\"}",
+          "op": "{\"op\":\"unrelate\",\"id\":\"r7\"}",
           "seq": 20,
           "utt": 4
         },
         {
-          "op": "{\"op\":\"retract\",\"id\":\"f7\"}",
+          "op": "{\"op\":\"retract\",\"id\":\"f4\"}",
           "seq": 21,
           "utt": 4
         },
         {
-          "op": "{\"op\":\"create\",\"id\":\"f8\",\"kind\":\"diagram\",\"body\":\"flowchart LR; A-->B\",\"format\":\"mermaid\"}",
+          "op": "{\"op\":\"retract\",\"id\":\"f7\"}",
           "seq": 22,
           "utt": 4
         },
         {
-          "op": "{\"op\":\"focus\",\"ids\":[\"f8\"]}",
+          "op": "{\"op\":\"create\",\"id\":\"f8\",\"kind\":\"diagram\",\"body\":\"flowchart LR; A-->B\",\"format\":\"mermaid\"}",
           "seq": 23,
+          "utt": 4
+        },
+        {
+          "op": "{\"op\":\"focus\",\"ids\":[\"f8\"]}",
+          "seq": 24,
           "utt": 4
         }
       ],
@@ -894,7 +917,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "bike sharing",
-              "change": 1,
+              "change": 2,
               "n": 1,
               "utt": 1
             }
@@ -909,7 +932,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Vision",
-              "change": 2,
+              "change": 3,
               "n": 1,
               "utt": 1
             }
@@ -924,7 +947,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Goal",
-              "change": 4,
+              "change": 5,
               "n": 1,
               "utt": 1
             }
@@ -939,13 +962,13 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Anyone unlocks a bike in ten seconds.",
-              "change": 6,
+              "change": 7,
               "n": 1,
               "utt": 1
             },
             {
               "body": "Anyone unlocks a bike in thirty seconds.",
-              "change": 17,
+              "change": 18,
               "n": 2,
               "utt": 3
             }
@@ -960,7 +983,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Functional",
-              "change": 9,
+              "change": 10,
               "n": 1,
               "utt": 2
             }
@@ -975,7 +998,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "Map",
-              "change": 11,
+              "change": 12,
               "n": 1,
               "utt": 2
             }
@@ -990,7 +1013,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "The app shows nearby bikes on a map.",
-              "change": 13,
+              "change": 14,
               "n": 1,
               "utt": 2
             }
@@ -1005,7 +1028,7 @@ pub const EXPECTED: &str = r###"{
           "versions": [
             {
               "body": "flowchart LR; A-->B",
-              "change": 22,
+              "change": 23,
               "n": 1,
               "utt": 4
             }
@@ -1023,23 +1046,24 @@ pub const EXPECTED: &str = r###"{
             5,
             6,
             7,
-            8
+            8,
+            9
           ],
           "seq": 1,
           "state": "translated",
-          "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
+          "text": "Use the software engineering preset. New project: bike sharing. Vision: anyone unlocks a bike in ten seconds."
         },
         {
           "cause": null,
           "changes": [
-            9,
             10,
             11,
             12,
             13,
             14,
             15,
-            16
+            16,
+            17
           ],
           "seq": 2,
           "state": "translated",
@@ -1048,8 +1072,8 @@ pub const EXPECTED: &str = r###"{
         {
           "cause": null,
           "changes": [
-            17,
-            18
+            18,
+            19
           ],
           "seq": 3,
           "state": "translated",
@@ -1058,11 +1082,11 @@ pub const EXPECTED: &str = r###"{
         {
           "cause": null,
           "changes": [
-            19,
             20,
             21,
             22,
-            23
+            23,
+            24
           ],
           "seq": 4,
           "state": "translated",
@@ -1072,7 +1096,7 @@ pub const EXPECTED: &str = r###"{
       "pending": false,
       "relations": [
         {
-          "change": 3,
+          "change": 4,
           "from": "f2",
           "id": "r1",
           "label": "part-of",
@@ -1080,7 +1104,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 5,
+          "change": 6,
           "from": "f3",
           "id": "r2",
           "label": "part-of",
@@ -1088,7 +1112,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 7,
+          "change": 8,
           "from": "f4",
           "id": "r3",
           "label": "part-of",
@@ -1096,7 +1120,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 1
         },
         {
-          "change": 10,
+          "change": 11,
           "from": "f5",
           "id": "r4",
           "label": "part-of",
@@ -1104,7 +1128,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 12,
+          "change": 13,
           "from": "f6",
           "id": "r5",
           "label": "part-of",
@@ -1112,7 +1136,7 @@ pub const EXPECTED: &str = r###"{
           "utt": 2
         },
         {
-          "change": 14,
+          "change": 15,
           "from": "f7",
           "id": "r6",
           "label": "part-of",
