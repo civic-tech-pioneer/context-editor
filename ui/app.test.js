@@ -178,6 +178,8 @@ test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
   await p.element('speak').listeners.submit({ preventDefault() {} });
   p.element('say').value = 'yes';
   await p.element('speak').listeners.submit({ preventDefault() {} });
+  assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
+    [[1, 'pending'], [2, 'queued']], 'the queued twin is visible on its first render');
   await p.changed();
   assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
     [[1, 'pending'], [2, 'queued']]);
@@ -676,6 +678,7 @@ test('hover marks the relation edge, its endpoints and the exact version', async
   p.element('log').children[1].listeners.mouseenter();
   assert.ok(p.nodes('.edge').find((n) => n.dataset.id === 'r7').classes.has('touched'), 'realises edge');
   assert.ok(card('f4').classes.has('touched'), 'realised endpoint');
+  assert.ok(card('f7').classes.has('touched'), 'realising endpoint');
   assert.ok(!p.nodes('.edge').find((n) => n.dataset.id === 'r1').classes.has('touched'));
   p.element('log').children[2].listeners.mouseenter();
   const versions = p.element('panel').children.filter((n) => n.classes.has('version'));
@@ -757,6 +760,28 @@ test('F-REL-5 F-PCK-6 chosen preset and policy are visible after reload', async 
   assert.match(p.element('policy').textContent, /goal first/);
 });
 
+test('F-VIEW-4 replay bar shows the preset and policy in force at that line', async () => {
+  const s = { ...snapshot(false), preset: null, lenses: [{ id:'l1', removed:false, policy:null,
+    versions:[{n:1,stuffed:['f1'],follow:[],blocked:[],change:2,utt:2}] }],
+    changes:[{seq:1,utt:1,op:JSON.stringify({op:'preset',name:'software engineering'})},
+      {seq:2,utt:2,op:JSON.stringify({op:'lens',id:'l1',stuffed:['f1'],follow:[],blocked:[]})},
+      {seq:3,utt:3,op:JSON.stringify({op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}})},
+      {seq:4,utt:4,op:JSON.stringify({op:'preset',name:null})},
+      {seq:5,utt:5,op:JSON.stringify({op:'policy',lens:'l1',policy:null})}],
+    log:[1,2,3,4,5].map((seq)=>({seq,text:'line '+seq,state:'translated',changes:[seq],touched:[]})) };
+  const p = page(async (fn) => fn === 'view' ? {ok:s} : fn === 'resolve' ? {ok:[]} : {ok:''});
+  await p.changed();
+  const replay = p.element('replay');
+  replay.value = '3'; replay.listeners.input({target:replay});
+  assert.match(p.element('preset').textContent, /software engineering/);
+  assert.strictEqual(p.element('policy').textContent, 'Policy: goals first');
+  replay.value = '4'; replay.listeners.input({target:replay});
+  assert.strictEqual(p.element('preset').textContent, 'Preset: none');
+  assert.strictEqual(p.element('policy').textContent, 'Policy: goals first');
+  replay.value = '5'; replay.listeners.input({target:replay});
+  assert.strictEqual(p.element('policy').textContent, 'Policy: none');
+});
+
 test('F-PCK-10 F-PCK-9 document compiles and copy equals shown text', async () => {
   const copied = [], requests = [];
   const s = { ...snapshot(false), preset: null, fragments: [{ id: 'f1', kind: 'functional', body: 'Functional', format: 'text', versions: [{ n: 1, body: 'Functional' }], retracted: false }], lenses: [] };
@@ -772,7 +797,7 @@ test('F-PCK-10 F-PCK-9 document compiles and copy equals shown text', async () =
   await p.element('copy').listeners.click();
   assert.strictEqual(requests.find(([fn]) => fn === 'compile')[1].lens, 'f1');
   assert.strictEqual(copied[0], p.element('cut-text').textContent);
-  assert.match(p.element('policy').textContent, /Authored order/);
+  assert.strictEqual(p.element('policy').textContent, 'Policy: none');
 });
 
 const docFrag = (id, kind, body) => ({ id, kind, format: 'text', body, versions: [{ n: 1, body, change: 1, utt: 1 }], retracted: false });

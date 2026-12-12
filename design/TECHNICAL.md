@@ -177,6 +177,12 @@ Known limits: two tabs can race within one turn and one host state conflict may
 trap; opening a second tab can also supersede the first tab's pending turn.
 The attempt number prevents both answers applying. A line queued only
 in the page can be lost on reload before its submit begins.
+R4.1: A line submitted while this page's recovery is in flight may finish
+untranslated with Retry, on first load or after a failed recovery re-arms it.
+R4.2: A transport error that is actually a host refusal arms recovery; a
+refused call in another tab can therefore supersede a live turn.
+R4.3: A failed recovery re-arms and can mark another tab's live line
+untranslated, since recovery scans pending rows globally.
 
 A typed `role-error` becomes an untranslated status with a cause in the
 person's words that explains whether a profile must be allowed, the agent is
@@ -285,7 +291,7 @@ Three panes and a bar:
   its history with differences and utterances.
 - Cut: any cut as an outline in its ordering; a document is the cut shown
   by default.
-- Bar: the replay control, a cut picker that offers lenses and documents, the chosen preset and cut policy, Compile and Copy.
+- Bar: the replay control, a cut picker that offers lenses and documents, the chosen preset and cut policy, Compile and Copy. Policy names a chosen named policy or says none for any picked cut; a document's authored order is not a policy. During replay, preset and policy show their values after the chosen utterance.
 
 The page calls the logic through `/call` and learns of new changes through
 `/events` (`host/TECHNICAL.md` 8.4). Library choices for the graph are the
