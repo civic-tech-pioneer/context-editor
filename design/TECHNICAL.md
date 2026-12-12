@@ -155,8 +155,9 @@ commits, and awaits a new turn under key `context-editor:utt:<seq>:<tries>`.
 Before each turn, `sessions.profiles` registers this mod as a kernel client so
 the console can pin its profile (agentic-harness TECHNICAL 2.3, 9.10). A fresh
 page marks pending calls from its predecessor untranslated with a retry cause;
-after a failed submit or retry, the page does the same once its own queue is empty.
-retry also accepts a pending call whose caller was lost. Each recovery or retry
+after a trap or transport error on submit or retry, the page does the same once
+its own queue is empty. A typed WIT refusal needs no recovery. Retry also
+accepts a pending call whose caller was lost. Each recovery or retry
 advances an attempt number, and an older answer cannot apply after that number
 changes.
 The page serializes its submitted and retried lines, so the next prompt sees

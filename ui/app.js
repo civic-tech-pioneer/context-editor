@@ -21,15 +21,21 @@
   function fail(call, e) {
     alertFrom = call;
     const message = (e && e.message) || String(e);
-    $('alert').textContent = /\btrap\b|state key .* changed after this call read it/i.test(message)
-      ? 'The editor could not finish this action. Reload if needed, then try again.' : message;
+    const limit = /^too_long: at most (\d+) bytes$/.exec(message);
+    $('alert').textContent = limit ? `This line is too long (at most ${limit[1]} bytes).`
+      : /\btrap\b|state key .* changed after this call read it/i.test(message)
+        ? 'The editor could not finish this action. Try again.' : message;
   }
   function clearAlert(call) { if (call === undefined || alertFrom === call) { alertFrom = null; $('alert').textContent = ''; } }
 
   // api call: rejects on transport errors, {err} on WIT errors; resolves to the ok value
   async function api(fn, args) {
     const r = await watane.call('api.' + fn, args == null ? null : args);
-    if (r && r.err !== undefined) throw new Error(r.err);
+    if (r && r.err !== undefined) {
+      const error = new Error(r.err);
+      error.wit = true;
+      throw error;
+    }
     return r.ok;
   }
 
@@ -49,7 +55,13 @@
     try {
       // A new page owns no in-flight calls from its predecessor. Recover their
       // committed pending rows before showing the log.
-      if (firstRead && !turns.length) { await api('recover'); firstRead = false; }
+      if (firstRead && !turns.length) {
+        // Claim this recovery before awaiting the host so a second changed
+        // event cannot start another one against a newly submitted line.
+        firstRead = false;
+        try { await api('recover'); }
+        catch (e) { firstRead = true; throw e; }
+      }
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
       const previousLenses = snap && new Set((snap.lenses || []).map((l) => l.id));
@@ -95,11 +107,13 @@
         clearAlert(item.fn);
       } catch (e) {
         fail(item.fn, e);
-        firstRead = true;
+        // A WIT refusal did not leave a committed pending call to recover.
+        if (!e.wit) firstRead = true;
         failedSubmit = item.fn === 'submit';
       }
       turns.shift();
       await read();
+      if (turns[0]) turns[0].before = snap?.log.length || 0;
       if (failedSubmit && !$('say').value && !snap?.log.some((u) => u.seq > item.before && u.text === item.args.text)) {
         $('say').value = item.args.text;
       }
