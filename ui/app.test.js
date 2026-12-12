@@ -120,6 +120,50 @@ test('P2.1 a recovered active line is not duplicated as a provisional row', asyn
   finish(1);
 });
 
+test('regress_S465_repeat_line_hidden_while_translating', async () => {
+  let finishFirst, firstDone = false, secondStarted = false;
+  const first = new Promise((resolve) => { finishFirst = resolve; });
+  const second = new Promise(() => {});
+  const row = (seq, state) => ({ seq, text: 'yes', state, changes: [], touched: [] });
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: [
+      ...(firstDone ? [row(1, 'translated')] : []), ...(secondStarted ? [row(2, 'pending')] : []),
+    ] } };
+    if (fn === 'submit') {
+      if (!firstDone) { await first; firstDone = true; return { ok: 1 }; }
+      secondStarted = true; return { ok: await second };
+    }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  finishFirst();
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  assert.ok(secondStarted);
+  assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
+    [[1, 'translated'], [2, 'pending']], 'the second "yes" vanished while it is translating');
+});
+
+test('P3.2 a new line repeating stored text still shows translating', async () => {
+  let finish;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const stored = { seq: 1, text: 'yes', state: 'translated', changes: [], touched: [] };
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: [stored] } };
+    if (fn === 'submit') return { ok: await held };
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
+    [[1, 'translated'], [2, 'pending']]);
+  finish(2);
+});
+
 test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
   let finish, started = false;
   const held = new Promise((resolve) => { finish = resolve; });
@@ -194,6 +238,97 @@ test('P2.6 the first read recovers before viewing the log', async () => {
   const p = page(calls);
   await p.changed();
   assert.deepStrictEqual(order, ['recover', 'view']);
+});
+
+test('P3.3 a state conflict has a plain alert without reload advice', async () => {
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: snapshot(false) };
+    if (fn === 'submit') throw new Error('state key "s/13" changed after this call read it');
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(p.alert(), 'The editor could not finish this action. Try again.');
+});
+
+test('P3.3 a too-long refusal uses a plain sentence', async () => {
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: snapshot(false) };
+    if (fn === 'submit') return { err: 'too_long: at most 8192 bytes' };
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'x';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(p.alert(), 'This line is too long (at most 8192 bytes).');
+});
+
+test('R3.1 a WIT submit refusal does not recover another tab’s turn', async () => {
+  let recoveries = 0;
+  const calls = async (fn) => {
+    if (fn === 'recover') { recoveries++; return { ok: false }; }
+    if (fn === 'view') return { ok: snapshot(false) };
+    if (fn === 'submit') return { err: 'too_long: at most 8192 bytes' };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  p.element('say').value = 'x';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(recoveries, 1, 'a refusal must not run a second recovery');
+});
+
+test('R3.1 a WIT retry refusal does not recover another tab’s turn', async () => {
+  let recoveries = 0;
+  const row = { seq: 1, text: 'first', state: 'untranslated', cause: 'Try again.', changes: [], touched: [] };
+  const calls = async (fn) => {
+    if (fn === 'recover') { recoveries++; return { ok: false }; }
+    if (fn === 'view') return { ok: { ...snapshot(false), log: [row] } };
+    if (fn === 'retry') return { err: 'not_untranslated: line 1 is translated' };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  p.element('log').children[0].children.find((n) => n.classes.has('retry')).listeners.click();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(recoveries, 1, 'a retry refusal must not run a second recovery');
+});
+
+test('R3.2 changed during recovery does not start a second recovery', async () => {
+  let release, recoveries = 0;
+  const held = new Promise((resolve) => { release = resolve; });
+  const calls = async (fn) => {
+    if (fn === 'recover') { recoveries++; if (recoveries === 1) await held; return { ok: false }; }
+    if (fn === 'view') return { ok: snapshot(false) };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  await p.changed();
+  const seenWhileHeld = recoveries;
+  release();
+  assert.strictEqual(seenWhileHeld, 1, 'the second changed event started another recovery');
+});
+
+test('R3.2 a failed recovery is retried by the next read', async () => {
+  let recoveries = 0;
+  const calls = async (fn) => {
+    if (fn === 'recover') { recoveries++; if (recoveries === 1) throw new Error('network ended'); return { ok: false }; }
+    if (fn === 'view') return { ok: snapshot(false) };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  await p.changed();
+  assert.strictEqual(recoveries, 2);
 });
 
 test('regress_S465_awaited_line_shows_translating_without_changed', async () => {
