@@ -21,7 +21,7 @@ interface api {
 
   /// Appends a line, awaits one agent turn and applies its checked answer.
   submit: async func(text: string) -> result<u64, string>;
-  /// Awaits a new agent turn for an untranslated line.
+  /// Awaits a new agent turn for an untranslated or abandoned pending line.
   retry: async func(seq: u64) -> result<bool, string>;
   /// On a new page, mark abandoned pending calls as stopped so the line can be retried.
   recover: async func() -> result<bool, string>;

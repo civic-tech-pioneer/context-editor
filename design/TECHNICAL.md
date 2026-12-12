@@ -155,6 +155,7 @@ commits, and awaits a new turn under key `context-editor:utt:<seq>:<tries>`.
 Before each turn, `sessions.profiles` registers this mod as a kernel client so
 the console can pin its profile (agentic-harness TECHNICAL 2.3, 9.10). A fresh
 page marks pending calls from its predecessor untranslated with a retry cause;
+after a failed submit or retry, the page does the same once its own queue is empty.
 retry also accepts a pending call whose caller was lost. Each recovery or retry
 advances an attempt number, and an older answer cannot apply after that number
 changes.
@@ -332,6 +333,7 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   The page recomputes every version's diff of the open fragment on each render and hover, and
   finds an `unrelate`'s relation by scanning the earlier changes for each chip (S408 R2.1, R2.2;
   accepted 2026-12-06, #7).
+- Not protected: recovery reads every line's status on page load, so a very long log also slows recovery (S465 R2.2).
 
 ## 10. Decisions
 
