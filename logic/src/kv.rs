@@ -16,7 +16,8 @@ pub fn delete(key: &str) {
 
 #[cfg(not(test))]
 pub fn commit() -> Result<(), String> {
-    crate::watane::host::state::commit().map_err(|e| format!("state commit: {e:?}"))
+    crate::watane::host::state::commit()
+        .map_err(|_| "The editor could not save this line. Reload and try again.".into())
 }
 
 #[cfg(test)]
