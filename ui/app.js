@@ -103,6 +103,7 @@
       const item = turns[0];
       // A queued submit starts after its predecessors; count stored lines then.
       item.before = snap?.log.length || 0;
+      item.started = true;
       let failedSubmit = false;
       try {
         await api(item.fn, item.args);
@@ -187,7 +188,7 @@
     for (const [index, item] of turns.entries()) {
       if (item.fn !== 'submit') continue;
       const last = snap.log.at(-1);
-      if (index === 0 && last && last.seq > item.before && last.text === item.args.text) continue;
+      if (index === 0 && item.started && last && last.seq > item.before && last.text === item.args.text) continue;
       const seq = nextSeq++;
       const li = el('li', { class: 'utt' + (index ? ' queued' : ''), 'data-seq': seq, 'data-state': index ? 'queued' : 'pending' });
       li.appendChild(el('div', { class: 'text' }, item.args.text));
@@ -343,6 +344,7 @@
 
   function render() {
     if (!snap) return;
+    const view = shown();
     renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
     const picker = $('lens');
     picker.replaceChildren(el('option', { value: '' }, 'Whole context'));
@@ -352,11 +354,11 @@
     }
     for (const d of CE.outline(snap)) picker.appendChild(el('option', { value: d.id }, 'Document: ' + d.body));
     picker.value = selectedLens || '';
-    $('preset').textContent = 'Preset: ' + (snap.preset || 'none');
-    const chosen = (snap.lenses || []).find((l) => l.id === selectedLens && !l.removed);
+    $('preset').textContent = 'Preset: ' + (view.preset || 'none');
+    const chosen = (view.lenses || []).find((l) => l.id === selectedLens && !l.removed);
     let policy = null;
-    try { policy = chosen && chosen.policy ? JSON.parse(chosen.policy) : null; } catch {}
-    $('policy').textContent = chosen ? 'Policy: ' + (policy?.name || 'none') : selectedLens ? 'Authored order' : '';
+    try { policy = chosen && chosen.policy ? (typeof chosen.policy === 'string' ? JSON.parse(chosen.policy) : chosen.policy) : null; } catch {}
+    $('policy').textContent = 'Policy: ' + (policy?.name || 'none');
     $('lens-note').textContent = lensNote;
     $('compile').disabled = !selectedLens || replayAt !== null;
     const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
