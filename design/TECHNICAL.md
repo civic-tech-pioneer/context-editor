@@ -315,11 +315,11 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   agent (VB3); every `api` function answers only the caller `page` (S407):
   an agent through the preview's tools, or another mod, can neither append
   an utterance in the person's name (VB1) nor read her context.
-- Files that hold a boundary: `logic/src/store.rs` (the answer check,
+- Files that hold a boundary: `logic/src/model.rs` (the closed op shape), `logic/src/store.rs` (the answer check,
   `parse` and `check`), `logic/src/lib.rs` (`guard`, the caller check),
   `logic/src/lens.rs` (resolves and renders a cut from checked store records),
   `logic/src/translator.rs` (the prompt keeps the person's words and the
-  context as data), `profile/logic/src/lib.rs` (the offered profile has no
+  context as data), `ui/app.js` (Copy uses the displayed text), `profile/logic/src/lib.rs` (the offered profile has no
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
