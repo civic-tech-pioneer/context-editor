@@ -18,7 +18,12 @@
     return e;
   }
 
-  function fail(call, e) { alertFrom = call; $('alert').textContent = (e && e.message) || String(e); }
+  function fail(call, e) {
+    alertFrom = call;
+    const message = (e && e.message) || String(e);
+    $('alert').textContent = /\btrap\b|state key .* changed after this call read it/i.test(message)
+      ? 'The editor could not finish this action. Reload if needed, then try again.' : message;
+  }
   function clearAlert(call) { if (call === undefined || alertFrom === call) { alertFrom = null; $('alert').textContent = ''; } }
 
   // api call: rejects on transport errors, {err} on WIT errors; resolves to the ok value
@@ -44,7 +49,7 @@
     try {
       // A new page owns no in-flight calls from its predecessor. Recover their
       // committed pending rows before showing the log.
-      if (firstRead) { await api('recover'); firstRead = false; }
+      if (firstRead && !turns.length) { await api('recover'); firstRead = false; }
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
       const previousLenses = snap && new Set((snap.lenses || []).map((l) => l.id));
@@ -82,15 +87,22 @@
     turning = true;
     while (turns.length) {
       const item = turns[0];
+      // A queued submit starts after its predecessors; count stored lines then.
+      item.before = snap?.log.length || 0;
+      let failedSubmit = false;
       try {
         await api(item.fn, item.args);
         clearAlert(item.fn);
       } catch (e) {
         fail(item.fn, e);
-        if (item.fn === 'submit' && !$('say').value) $('say').value = item.args.text;
+        firstRead = true;
+        failedSubmit = item.fn === 'submit';
       }
       turns.shift();
       await read();
+      if (failedSubmit && !$('say').value && !snap?.log.some((u) => u.seq > item.before && u.text === item.args.text)) {
+        $('say').value = item.args.text;
+      }
       render();
     }
     turning = false;
@@ -155,10 +167,12 @@
       li.addEventListener('blur', clearTouches);
       ol.appendChild(li);
     }
+    let nextSeq = snap.log.length + 1;
     for (const [index, item] of turns.entries()) {
       if (item.fn !== 'submit') continue;
-      if (snap.log.some((u) => u.text === item.args.text && u.state === 'pending')) continue;
-      const seq = snap.log.length + turns.slice(0, index + 1).filter((turn) => turn.fn === 'submit').length;
+      const last = snap.log.at(-1);
+      if (index === 0 && last && last.seq > item.before && last.text === item.args.text) continue;
+      const seq = nextSeq++;
       const li = el('li', { class: 'utt' + (index ? ' queued' : ''), 'data-seq': seq, 'data-state': index ? 'queued' : 'pending' });
       li.appendChild(el('div', { class: 'text' }, item.args.text));
       li.appendChild(el('div', { class: 'state' }, index ? 'waiting to translate…' : 'translating…'));
@@ -341,7 +355,7 @@
     replayAt = null; render();
     field.value = '';
     clearAlert();
-    turns.push({ fn: 'submit', args: { text } });
+    turns.push({ fn: 'submit', args: { text }, before: snap?.log.length || 0 });
     render();
     runTurns();
   });

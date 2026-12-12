@@ -118,8 +118,9 @@ async fn translate(utt: u64) {
         Poll::Pending
     }).await;
     drop(role);
-    // A recovered or retried attempt supersedes this one. This check and the
-    // writes below share one host transaction, so concurrent writes conflict.
+    // A recovered or retried attempt supersedes this one when the newer status
+    // is visible. The host also rejects a concurrent write to s/<seq> if the
+    // status changes after this read; the check and writes share a transaction.
     if !store::current_attempt(utt, tries) { return; }
     match result {
         Ok(answer) => match store::apply(utt, &answer.answer) {

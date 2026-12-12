@@ -77,6 +77,47 @@ test('regress_S465_trapped_turn_in_this_tab_is_recovered_with_retry', async () =
   assert.strictEqual(li.attrs['data-state'], 'untranslated', 'a trapped turn stays translating until a reload');
   assert.ok(li.children.some((n) => n.classes.has('retry')));
   assert.strictEqual(p.element('say').value, '', 'the stored line must be retried, not sent again');
+  assert.match(p.alert(), /editor could not finish this action/i);
+  assert.doesNotMatch(p.alert(), /wasm trap|state write/i);
+});
+
+test('F-TRN-6 a trapped retry recovers in the same page', async () => {
+  let running = false, recovered = false;
+  const row = () => ({ seq: 1, text: 'first', state: running && !recovered ? 'pending' : 'untranslated',
+    cause: recovered ? 'This translation stopped before it could finish. Try again.' : 'The agent stopped. Try again.', changes: [], touched: [] });
+  const calls = async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: [row()] } };
+    if (fn === 'recover') { if (running) recovered = true; return { ok: recovered }; }
+    if (fn === 'retry') { running = true; throw new Error('wasm trap: state write'); }
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  p.element('log').children[0].children.find((n) => n.classes.has('retry')).listeners.click();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const li = p.element('log').children[0];
+  assert.strictEqual(li.attrs['data-state'], 'untranslated');
+  assert.ok(li.children.some((n) => n.classes.has('retry')));
+});
+
+test('P2.1 a recovered active line is not duplicated as a provisional row', async () => {
+  let finish, started = false, recovered = false;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: started && recovered ? [
+      { seq: 1, text: 'yes', state: 'untranslated', cause: 'Try again.', changes: [], touched: [] }
+    ] : [] } };
+    if (fn === 'submit') { started = true; return { ok: await held }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  recovered = true;
+  await p.changed();
+  assert.deepStrictEqual(p.element('log').children.map((li) => Number(li.attrs['data-seq'])), [1]);
+  finish(1);
 });
 
 test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
@@ -97,6 +138,30 @@ test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
   assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
     [[1, 'pending'], [2, 'queued']]);
   finish(1);
+});
+
+test('P2.5 a queued twin is restored if its own submit was never stored', async () => {
+  let finish, submitted = 0, firstDone = false;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: firstDone ? [
+      { seq: 1, text: 'yes', state: 'translated', changes: [], touched: [] }
+    ] : [] } };
+    if (fn === 'submit') {
+      submitted++;
+      if (submitted === 1) { await held; firstDone = true; return { ok: 1 }; }
+      throw new Error('request ended before the line was stored');
+    }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  finish(1);
+  for (let i = 0; i < 7; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(p.element('say').value, 'yes');
 });
 
 test('P2.2 an opening change does not recover this page’s live turn', async () => {
