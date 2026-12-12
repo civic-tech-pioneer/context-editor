@@ -12,7 +12,7 @@
   }
 
   // part-of children in relation order
-  function childMap(frags, rels, changes = []) {
+  function childMap(frags, rels) {
     const kids = new Map(), parent = new Map();
     for (const r of rels) {
       if (r.label !== 'part-of') continue;
@@ -20,7 +20,11 @@
       if (!kids.has(r.to)) kids.set(r.to, []);
       if (!kids.get(r.to).includes(r.from)) kids.get(r.to).push(r.from);
     }
-    // Keep only the last move for each entry, in the order of those last moves.
+    return { kids, parent };
+  }
+
+  function documentMoves(frags, changes) {
+    // Keep each document's last move for an entry in the order those moves landed.
     const latestMoves = new Map();
     for (const c of changes) {
       let op; try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
@@ -28,14 +32,12 @@
       const key = op.ordering + '\0' + op.entry;
       latestMoves.delete(key); latestMoves.set(key, op);
     }
+    const byDocument = new Map();
     for (const op of latestMoves.values()) {
-      const p = parent.get(op.entry), siblings = kids.get(p);
-      if (!siblings || !siblings.includes(op.entry)) continue;
-      siblings.splice(siblings.indexOf(op.entry), 1);
-      const after = op.after && parent.get(op.after) === p ? siblings.indexOf(op.after) : -1;
-      siblings.splice(after + 1, 0, op.entry);
+      if (!byDocument.has(op.ordering)) byDocument.set(op.ordering, []);
+      byDocument.get(op.ordering).push(op);
     }
-    return { kids, parent };
+    return byDocument;
   }
 
   // Rows by part-of depth (root = row 0); fragments outside every part-of tree go below.
@@ -89,20 +91,30 @@
   // Each document (a fragment part-of a project) as a tree of {id, kind, body, children}.
   function outline(snapshot) {
     const { frags, rels } = live(snapshot);
-    const { kids, parent } = childMap(frags, rels, snapshot.changes || []);
+    const { kids, parent } = childMap(frags, rels);
+    const moves = documentMoves(frags, snapshot.changes || []);
     const byId = new Map(frags.map((f) => [f.id, f]));
-    const seen = new Set();
-    const node = (id) => {
+    const seenDocs = new Set();
+    const node = (id, document, seen) => {
       seen.add(id);
       const f = byId.get(id);
-      return { id, kind: f.kind, body: f.body, children: (kids.get(id) || []).filter((k) => !seen.has(k)).map(node) };
+      const children = [...(kids.get(id) || [])];
+      for (const op of moves.get(document) || []) {
+        if (!children.includes(op.entry)) continue;
+        children.splice(children.indexOf(op.entry), 1);
+        const after = op.after ? children.indexOf(op.after) : -1;
+        children.splice(after + 1, 0, op.entry);
+      }
+      return { id, kind: f.kind, body: f.body, children: children.filter((k) => !seen.has(k)).map((k) => node(k, document, seen)) };
     };
     const docs = [];
     for (const p of frags) {
       if (p.kind !== 'project') continue;
-      for (const d of kids.get(p.id) || []) if (isDocument(byId.get(d)?.kind)) docs.push({ ...node(d), project: p.id });
+      for (const d of kids.get(p.id) || []) if (isDocument(byId.get(d)?.kind) && !seenDocs.has(d)) {
+        seenDocs.add(d); docs.push({ ...node(d, d, new Set()), project: p.id });
+      }
     }
-    for (const f of frags) if (isDocument(f.kind) && !parent.has(f.id) && !seen.has(f.id)) docs.push(node(f.id));
+    for (const f of frags) if (isDocument(f.kind) && !parent.has(f.id) && !seenDocs.has(f.id)) docs.push(node(f.id, f.id, new Set()));
     return docs;
   }
 
@@ -153,6 +165,10 @@
 
   function replay(snapshot, through) {
     const fragments = [], relations = [], focus = [];
+    let preset = null;
+    const lenses = (snapshot.lenses || []).map((lens) => ({ ...lens, versions: lens.versions.filter((v) => v.utt <= through), policy: null }))
+      .filter((lens) => lens.versions.length);
+    const lensById = new Map(lenses.map((lens) => [lens.id, lens]));
     const fs = new Map(), rs = new Map();
     const changes = (snapshot.changes || []).filter((c) => c.utt <= through);
     for (const change of changes) {
@@ -175,8 +191,11 @@
       } else if (op.op === 'unrelate' && rs.has(op.id)) {
         relations.splice(relations.indexOf(rs.get(op.id)), 1); rs.delete(op.id);
       } else if (op.op === 'focus') focus.splice(0, focus.length, ...(op.ids || []));
+      else if (op.op === 'preset') preset = op.name;
+      else if (op.op === 'policy' && lensById.has(op.lens)) lensById.get(op.lens).policy = op.policy;
+      else if (op.op === 'lens' && lensById.has(op.id)) lensById.get(op.id).removed = !op.stuffed.length && !op.follow.length && !op.blocked.length;
     }
-    return { ...snapshot, changes, fragments, relations, focus };
+    return { ...snapshot, changes, fragments, relations, focus, preset, lenses };
   }
 
   const MAX_DIFF_WORDS = 300;

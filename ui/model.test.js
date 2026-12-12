@@ -184,6 +184,24 @@ test('P1.3 outline uses last document move and starts when after is no longer a 
   assert.deepStrictEqual(CE.outline(s)[0].children.map((c)=>c.id),['b','a']);
 });
 
+test('F-PCK-10 outline scopes moves to each document after a part joins another', () => {
+  const s = { fragments: [frag('d1','document','One',1,1),frag('d2','document','Two',1,2),frag('a','statement','A',1,3),frag('b','statement','B',1,4)],
+    relations: [rel('r1','a','d1','part-of',5,1),rel('r2','b','d1','part-of',6,1),rel('r3','a','d2','part-of',8,3),rel('r4','b','d2','part-of',9,3)],
+    changes: [op(7,2,{op:'move',ordering:'d1',entry:'b',after:null})] };
+  const docs = CE.outline(s);
+  assert.deepStrictEqual(docs.map((d) => [d.id, d.children.map((c) => c.id)]), [['d1',['b','a']],['d2',['a','b']]]);
+});
+
+test('F-VIEW-4 replay folds preset and policy choices', () => {
+  const s = { ...j1(), changes: [op(1,1,{op:'preset',name:'software engineering'}),op(2,2,{op:'lens',id:'l1',stuffed:['f1'],follow:[],blocked:[]}),op(3,3,{op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}}),op(4,4,{op:'preset',name:null}),op(5,5,{op:'policy',lens:'l1',policy:null})],
+    preset:null, lenses:[{id:'l1',removed:false,versions:[{n:1,stuffed:['f1'],follow:[],blocked:[],change:2,utt:2}],policy:null,ordering:[]}] };
+  assert.strictEqual(CE.replay(s, 1).preset, 'software engineering');
+  assert.strictEqual(CE.replay(s, 1).lenses.length, 0);
+  assert.strictEqual(CE.replay(s, 3).lenses[0].policy.name, 'goals first');
+  assert.strictEqual(CE.replay(s, 4).preset, null);
+  assert.strictEqual(CE.replay(s, 5).lenses[0].policy, null);
+});
+
 
 test('P1.6 choice chips name the preset and cut policy', () => {
   const s = {changes:[op(1,1,{op:'preset',name:'software engineering'}),op(2,1,{op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}})]};
