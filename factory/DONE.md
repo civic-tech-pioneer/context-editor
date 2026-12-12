@@ -111,3 +111,15 @@ The person shapes what an agent receives: a cut follows a named policy, a docume
 - Done 2026-12-12 (context-editor#30, 97431d77): F-PCK-6, F-PCK-10, F-REL-5 built (Fixes #27, #28).
 
 Digest: the person gives a cut a named policy by speaking, writes a document and compiles it as a cut in the order they gave (moves within a document reorder it), and chooses the software engineering preset or none for a context; each choice survives a reload. Builder Codex, reviewer Claude: r1 3/6 (sibling order, move by document, picker kinds; user-sim rejected o2), r2 0/3 approve (adversary held, user-sim accepted). Accepted: R1.1 (policy capped 16x16), R1.2, R1.3, R2.1 (an entry in two documents takes the later walk's position in lens ties). Merged --rebase 97431d77 2026-12-12 14:45 UTC, about 1.5 h in flight. Polish: #31 (realises direction in the preset prompt), #32 (outline applies moves as compile does), #33 (labels, replay bar).
+
+### S473 context-editor upkeep: S470 and S465 follow-ups
+Sketched 2026-12-12 by Deputy Scissors. Upkeep lane (size rule exempt). Builder Codex, reviewer Claude.
+1. With the software engineering preset chosen, the agent's prompt says which way `realises` points; with no preset, it does not mention it (#31, core: compile order depends on the direction, F-PCK-4).
+2. The page outline applies a document's moves exactly as `compile_document` does, including a part moved in one document and then into another (#32; the review's red test and fix).
+3. The policy control's label means one thing whatever is picked, and replay shows the preset and policy in force at that position (#33).
+4. TECHNICAL 4 "Known limits" records R4.1 to R4.3, and the queued twin shows from its first render (#25); the hover test pins both endpoints of a relation (#19).
+- Touches: `logic/src/translator.rs`, `logic/src/j1.rs`, `ui/`, `design/TECHNICAL.md` 4. Interfaces: none.
+- Constraints: each issue's text is its check; close one already fixed on main with the commit. PR body: `Fixes #31 #32 #33 #25 #19` (Refs for any left in part). `deputy compares` for the label change where design/ shows it.
+- Done 2026-12-12 (context-editor#35, 807e02ba): Fixes #31 #32 #33 #19; Refs #25 (P4.2 open).
+
+Digest: upkeep. The software engineering preset tells the agent which way realises points, the page outline follows document moves exactly as compile does, replay shows the preset and policy in force then, and the queued twin shows from its first render. Builder Codex, reviewer Claude: r1 1/5 (PR body would have closed #25), r2 0/0 approve. Merged --rebase 807e02ba 2026-12-12 16:17 UTC, about 1.2 h in flight. Polish: #36 (replay picker).
