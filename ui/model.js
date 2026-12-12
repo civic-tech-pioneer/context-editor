@@ -10,7 +10,7 @@
   }
 
   // part-of children in creation order
-  function childMap(frags, rels) {
+  function childMap(frags, rels, changes = []) {
     const kids = new Map(), parent = new Map();
     const order = new Map(frags.map((f, i) => [f.id, i]));
     for (const r of rels) {
@@ -20,6 +20,17 @@
       kids.get(r.to).push(r.from);
     }
     for (const list of kids.values()) list.sort((a, b) => order.get(a) - order.get(b));
+    // Document moves are cited changes. Apply only among siblings; later additions remain last.
+    for (const c of changes) {
+      let op; try { op = typeof c.op === 'string' ? JSON.parse(c.op) : c.op; } catch { continue; }
+      if (op.op !== 'move' || !frags.some((f) => f.id === op.ordering && ['document', 'vision', 'functional', 'technical'].includes(f.kind))) continue;
+      const p = parent.get(op.entry), siblings = kids.get(p);
+      if (!siblings || !siblings.includes(op.entry)) continue;
+      if (op.after && (parent.get(op.after) !== p || op.after === op.entry)) continue;
+      siblings.splice(siblings.indexOf(op.entry), 1);
+      const at = op.after ? siblings.indexOf(op.after) + 1 : 0;
+      siblings.splice(at, 0, op.entry);
+    }
     return { kids, parent };
   }
 
@@ -74,7 +85,7 @@
   // Each document (a fragment part-of a project) as a tree of {id, kind, body, children}.
   function outline(snapshot) {
     const { frags, rels } = live(snapshot);
-    const { kids } = childMap(frags, rels);
+    const { kids, parent } = childMap(frags, rels, snapshot.changes || []);
     const byId = new Map(frags.map((f) => [f.id, f]));
     const seen = new Set();
     const node = (id) => {
@@ -87,6 +98,7 @@
       if (p.kind !== 'project') continue;
       for (const d of kids.get(p.id) || []) docs.push({ ...node(d), project: p.id });
     }
+    for (const f of frags) if (['document', 'vision', 'functional', 'technical'].includes(f.kind) && !parent.has(f.id) && !seen.has(f.id)) docs.push(node(f.id));
     return docs;
   }
 

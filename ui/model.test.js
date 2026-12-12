@@ -150,3 +150,12 @@ test('ac1_question_names_each_proposal', () => {
     'retract statement “Old map.”', 'create note “hi”', 'relate blocks “Old map.” → @x']);
   assert.deepStrictEqual(q.items.map((i) => i.ids), [['f8'], [], ['f8', '@x']]);
 });
+
+test('F-PCK-10 outline follows document authored moves and appends new parts', () => {
+  const s = j1();
+  s.fragments.push(frag('f20', 'statement', 'New', 3, 19));
+  s.relations.push(rel('r20', 'f20', 'f3', 'part-of', 20, 3));
+  s.changes.push(op(21, 4, { op: 'move', ordering: 'f2', entry: 'f20', after: null }));
+  const children = CE.outline(s)[0].children[0].children.map((c) => c.body);
+  assert.deepStrictEqual(children, ['New', 'Anyone unlocks a bike in ten seconds.']);
+});

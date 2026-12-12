@@ -67,19 +67,21 @@
       const previousLenses = snap && new Set((snap.lenses || []).map((l) => l.id));
       snap = next;
       const liveLenses = (snap.lenses || []).filter((l) => !l.removed);
+      const documents = CE.outline(snap);
       const newLens = previousLenses && liveLenses.findLast((l) => !previousLenses.has(l.id));
       if (newLens) { selectedLens = newLens.id; lensPicked = false; cutText = null; cutLens = null; lensNote = ''; }
-      if (selectedLens && !liveLenses.some((l) => l.id === selectedLens)) {
+      if (selectedLens && !liveLenses.some((l) => l.id === selectedLens) && !documents.some((d) => d.id === selectedLens)) {
         const gone = (snap.lenses || []).find((l) => l.id === selectedLens);
         const by = gone && gone.removed ? gone.versions[gone.versions.length - 1].utt : null;
         lensNote = 'Lens ' + selectedLens + (by != null ? ' was removed by line ' + by : ' is gone') + '; showing the whole context.';
         selectedLens = null; lensPicked = true; cutText = null; cutLens = null;
       }
       if (!selectedLens && !lensPicked && liveLenses.length) selectedLens = liveLenses[liveLenses.length - 1].id;
+      if (!selectedLens && !lensPicked && documents.length) selectedLens = documents[0].id;
       if (selectedLens) {
         const lens = selectedLens;
         try {
-          const resolved = await api('resolve', { lens });
+          const resolved = liveLenses.some((l) => l.id === lens) ? await api('resolve', { lens }) : [];
           // A later pick owns the marks and the cut; this read still renders.
           if (lens === selectedLens) lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
           if (lens === selectedLens && cutLens === lens) {
@@ -346,9 +348,15 @@
     picker.replaceChildren(el('option', { value: '' }, 'Whole context'));
     for (const l of (snap.lenses || []).filter((l) => !l.removed)) {
       const v = l.versions[l.versions.length - 1];
-      picker.appendChild(el('option', { value: l.id }, l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed)));
+      picker.appendChild(el('option', { value: l.id }, 'Lens ' + l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed)));
     }
+    for (const d of CE.outline(snap)) picker.appendChild(el('option', { value: d.id }, 'Document: ' + d.body));
     picker.value = selectedLens || '';
+    $('preset').textContent = 'Preset: ' + (snap.preset || 'none');
+    const chosen = (snap.lenses || []).find((l) => l.id === selectedLens && !l.removed);
+    let policy = null;
+    try { policy = chosen && chosen.policy ? JSON.parse(chosen.policy) : null; } catch {}
+    $('policy').textContent = chosen ? 'Policy: ' + (policy?.name || 'none') : selectedLens ? 'Authored order' : '';
     $('lens-note').textContent = lensNote;
     $('compile').disabled = !selectedLens || replayAt !== null;
     const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
@@ -385,7 +393,7 @@
     if (selectedLens) {
       const lens = selectedLens;
       try {
-        const resolved = await api('resolve', { lens });
+        const resolved = (snap.lenses || []).some((l) => l.id === lens && !l.removed) ? await api('resolve', { lens }) : [];
         if (lens !== selectedLens) return;
         lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
       } catch (e) { if (lens === selectedLens) fail('resolve', e); }
