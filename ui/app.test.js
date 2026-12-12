@@ -76,6 +76,59 @@ test('regress_S465_trapped_turn_in_this_tab_is_recovered_with_retry', async () =
   const li = p.element('log').children[0];
   assert.strictEqual(li.attrs['data-state'], 'untranslated', 'a trapped turn stays translating until a reload');
   assert.ok(li.children.some((n) => n.classes.has('retry')));
+  assert.strictEqual(p.element('say').value, '', 'the stored line must be retried, not sent again');
+});
+
+test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
+  let finish, started = false;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const pending = { ...snapshot(true), log: [{ seq: 1, text: 'yes', state: 'pending', changes: [], touched: [] }] };
+  const p = page(async (fn, args) => {
+    if (fn === 'view') return { ok: started ? pending : snapshot(false) };
+    if (fn === 'submit') { started = true; if (args.text === 'yes') return { ok: await held }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  p.element('say').value = 'yes';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  await p.changed();
+  assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
+    [[1, 'pending'], [2, 'queued']]);
+  finish(1);
+});
+
+test('P2.2 an opening change does not recover this page’s live turn', async () => {
+  let finish, recoveries = 0;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const calls = async (fn) => {
+    if (fn === 'recover') { recoveries++; return { ok: false }; }
+    if (fn === 'view') return { ok: snapshot(false) };
+    if (fn === 'submit') return { ok: await held };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  await p.changed();
+  assert.strictEqual(recoveries, 0);
+  finish(1);
+});
+
+test('P2.6 the first read recovers before viewing the log', async () => {
+  const order = [];
+  const calls = async (fn) => {
+    order.push(fn);
+    if (fn === 'recover') return { ok: false };
+    if (fn === 'view') return { ok: snapshot(false) };
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  assert.deepStrictEqual(order, ['recover', 'view']);
 });
 
 test('regress_S465_awaited_line_shows_translating_without_changed', async () => {
