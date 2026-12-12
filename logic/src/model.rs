@@ -195,14 +195,7 @@ pub struct Index {
     pub lenses: Vec<String>,
 }
 
-/// The turn that runs: the utterance it translates and the session entry it starts at.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Turn {
-    pub utt: u64,
-    pub from: u64,
-}
-
-/// The counters and the translation queue, under `head`.
+/// The counters and open question, under `head`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Head {
     /// The last utterance number given.
@@ -215,15 +208,6 @@ pub struct Head {
     pub rel: u64,
     #[serde(default)]
     pub lens: u64,
-    /// The kernel session of this context, once one started.
-    #[serde(default)]
-    pub session: Option<String>,
-    /// The turn that runs, if any.
-    #[serde(default)]
-    pub turn: Option<Turn>,
-    /// Utterances waiting for their turn, oldest first.
-    #[serde(default)]
-    pub queue: Vec<u64>,
     /// The utterance whose question is open (F-TRN-4), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<u64>,

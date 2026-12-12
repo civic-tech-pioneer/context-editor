@@ -13,7 +13,7 @@ mod translator;
 
 use exports::mods::context_editor::api::{self as wit, Guest};
 use mods::agent::sessions;
-use translator::Outcome;
+use std::{future::{Future, poll_fn}, task::Poll};
 
 struct Mod;
 
@@ -28,7 +28,7 @@ fn guard(who: &str) -> Result<(), String> {
 
 #[cfg(not(test))]
 fn caller() -> String {
-    watane::host::caller::who()
+    watane::host::caller::who().unwrap_or_default()
 }
 #[cfg(test)]
 thread_local! {
@@ -48,46 +48,36 @@ fn now() -> u64 {
 }
 
 impl Guest for Mod {
-    fn submit(text: String) -> Result<u64, String> {
+    async fn submit(text: String) -> Result<u64, String> {
         guard(&caller())?;
         let seq = store::append(&text, now())?;
-        let mut head = store::load_head();
-        head.queue.push(seq);
-        store::save_head(&head);
-        start_next();
+        // Make the line and its pending state visible while the agent is awaited.
+        kv::commit()?;
+        translate(seq).await;
         Ok(seq)
     }
 
-    fn settle() -> Result<bool, String> {
-        guard(&caller())?;
-        let ended = finish_turn();
-        let started = start_next();
-        Ok(ended || started)
-    }
-
-    fn retry(seq: u64) -> Result<bool, String> {
+    async fn retry(seq: u64) -> Result<bool, String> {
         guard(&caller())?;
         store::retry(seq)?;
-        let mut head = store::load_head();
-        head.queue.push(seq);
-        store::save_head(&head);
-        start_next();
+        kv::commit()?;
+        translate(seq).await;
         Ok(true)
     }
 
-    fn view() -> Result<wit::Snapshot, String> {
+    async fn view() -> Result<wit::Snapshot, String> {
         guard(&caller())?;
         Ok(to_wit(store::snapshot()))
     }
 
-    fn resolve(lens: String) -> Result<Vec<wit::Mark>, String> {
+    async fn resolve(lens: String) -> Result<Vec<wit::Mark>, String> {
         guard(&caller())?;
         let fold = store::load_fold();
         let chosen = fold.lenses.get(&lens).filter(|l| !l.removed).ok_or("no_lens: lens is missing or removed")?;
         Ok(lens::marks(&fold, chosen).into_iter().map(|(id, status)| wit::Mark { id, status: status.into() }).collect())
     }
 
-    fn compile(lens: String) -> Result<String, String> {
+    async fn compile(lens: String) -> Result<String, String> {
         guard(&caller())?;
         let fold = store::load_fold();
         let chosen = fold.lenses.get(&lens).filter(|l| !l.removed).ok_or("no_lens: lens is missing or removed")?;
@@ -97,126 +87,54 @@ impl Guest for Mod {
 
 export!(Mod);
 
-/// Starts the turn of the oldest queued utterance when none runs (TECHNICAL 4). An utterance
-/// whose turn cannot start is marked untranslated and the next one tries. Returns whether
-/// anything changed. Never waits for the turn.
-fn start_next() -> bool {
-    let mut changed = false;
-    loop {
-        let mut head = store::load_head();
-        if head.turn.is_some() || head.queue.is_empty() {
-            return changed;
+/// One awaited C5 turn. The page serializes calls, so each prompt sees its predecessor's fold.
+async fn translate(utt: u64) {
+    let Some(line) = store::utterance(utt) else { return };
+    let recent: Vec<(u64, String)> = (utt.saturating_sub(translator::RECENT as u64)..utt)
+        .filter_map(store::utterance)
+        .map(|u| (u.seq, u.text))
+        .collect();
+    let question = store::open_question().filter(|q| q.0 != utt);
+    let prompt = translator::prompt(&store::snapshot(), &recent, question.as_ref(), utt, &line.text);
+    let tries = store::status(utt).map_or(0, |s| s.tries);
+    let key = translator::key(utt, tries);
+    let mut role = Box::pin(sessions::role_turn(key, translator::PROFILE.into(), prompt));
+    let mut cancelled = Box::pin(watane::host::caller::on_cancel());
+    let result = poll_fn(|cx| {
+        if let Poll::Ready(answer) = role.as_mut().poll(cx) {
+            return Poll::Ready(answer);
         }
-        let utt = head.queue.remove(0);
-        changed = true;
-        let Some(line) = store::utterance(utt) else {
-            store::save_head(&head);
-            continue;
-        };
-        let recent: Vec<(u64, String)> = (utt.saturating_sub(translator::RECENT as u64)..utt)
-            .filter_map(store::utterance)
-            .map(|u| (u.seq, u.text))
-            .collect();
-        let question = store::open_question().filter(|q| q.0 != utt);
-        let prompt = translator::prompt(&store::snapshot(), &recent, question.as_ref(), utt, &line.text);
-        let input = translator::input(&prompt);
-        let tries = store::status(utt).map_or(0, |s| s.tries);
-        let key = translator::key(utt, tries);
-        let started = match head.session.clone() {
-            None => sessions::start(&key, translator::PROFILE, "{}", &input).map(|s| (s, 1)),
-            Some(s) => sessions::say(&s, &key, &input).map(|n| (s, n)),
-        };
-        match started {
-            Ok((session, from)) => {
-                head.session = Some(session);
-                head.turn = Some(model::Turn { utt, from });
-                store::save_head(&head);
-                return true;
-            }
-            Err(e) => {
-                store::set_status(utt, "untranslated", Some(&refusal(&e)));
-                store::save_head(&head);
-            }
+        if cancelled.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Err(sessions::RoleError::Failed("cancelled: the page left".into())));
         }
-    }
-}
-
-/// The cause of a `start` or `say` that failed, in the person's words (FUNCTIONAL 3).
-fn refusal(e: &sessions::Error) -> String {
-    match e {
-        sessions::Error::Refused(why) => {
-            let reasons: Vec<String> =
-                why.iter().map(|r| format!("{} ({})", r.reason, r.field)).collect();
-            format!("no agent allowed: {}", reasons.join("; "))
-        }
-        other => {
-            let name = format!("{other:?}");
-            format!("the agent layer refused: {}", name.trim_start_matches("Error::"))
-        }
-    }
-}
-
-/// Reads the running turn; once it ended, applies its answer or marks the cause. Returns whether
-/// the turn ended.
-fn finish_turn() -> bool {
-    let head = store::load_head();
-    let (Some(turn), Some(session)) = (head.turn.clone(), head.session.clone()) else {
-        return false;
-    };
-    let outcome = match read_turn(&session, turn.from) {
-        Ok(entries) => translator::outcome(&entries, turn.from),
-        Err(e) => {
-            let name = format!("{e:?}");
-            let cause = format!("the agent layer lost the turn: {}", name.trim_start_matches("Error::"));
-            store::set_status(turn.utt, "untranslated", Some(&cause));
-            let mut head = store::load_head();
-            head.turn = None;
-            head.session = None;
-            store::save_head(&head);
-            return true;
-        }
-    };
-    match outcome {
-        Outcome::Running => return false,
-        // `apply` sets the status itself: translated, or asked.
-        Outcome::Answered(text) => match store::apply(turn.utt, &text) {
+        Poll::Pending
+    }).await;
+    drop(role);
+    match result {
+        Ok(answer) => match store::apply(utt, &answer.answer) {
             Ok(_) => {}
             Err(e) if e.starts_with("could not read: ") => store::set_status(
-                turn.utt,
+                utt,
                 "untranslated",
                 Some(&format!("the answer could not be read: {}", &e["could not read: ".len()..])),
             ),
             Err(e) => store::set_status(
-                turn.utt,
+                utt,
                 "untranslated",
                 Some(&format!("the answer broke a rule: {e}")),
             ),
         },
-        Outcome::Failed(cause) => store::set_status(turn.utt, "untranslated", Some(&cause)),
+        Err(error) => store::set_status(utt, "untranslated", Some(&role_cause(&error))),
     }
-    // `apply` moved the counters on: read the head again before clearing the turn.
-    let mut head = store::load_head();
-    head.turn = None;
-    store::save_head(&head);
-    true
 }
 
-/// Every entry of the session from `from` on, page by page.
-fn read_turn(session: &str, from: u64) -> Result<Vec<String>, sessions::Error> {
-    let mut after = from.saturating_sub(1);
-    let mut all = Vec::new();
-    loop {
-        let page = sessions::read(session, after, None, 256)?;
-        let last_i = page
-            .entries
-            .iter()
-            .filter_map(|e| serde_json::from_str::<serde_json::Value>(e).ok()?["i"].as_u64())
-            .max();
-        all.extend(page.entries);
-        match last_i {
-            Some(i) if i > after && i < page.last => after = i,
-            _ => return Ok(all),
-        }
+fn role_cause(error: &sessions::RoleError) -> String {
+    match error {
+        sessions::RoleError::NotAllowed(why) => format!("no agent allowed: {why}"),
+        sessions::RoleError::Refused(why) => format!("the agent layer refused: {why}"),
+        sessions::RoleError::Unavailable(why) => format!("the agent is unavailable: {why}"),
+        sessions::RoleError::Failed(why) => format!("the agent failed: {why}"),
+        sessions::RoleError::Unreadable(why) => format!("the answer could not be read: {why}"),
     }
 }
 
@@ -287,6 +205,16 @@ fn to_wit(s: model::Snapshot) -> wit::Snapshot {
 mod tests {
     use super::*;
 
+    fn ready<T>(future: impl std::future::Future<Output = T>) -> T {
+        use std::future::Future;
+        let mut future = std::pin::pin!(future);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        match Future::poll(future.as_mut(), &mut cx) {
+            std::task::Poll::Ready(value) => value,
+            std::task::Poll::Pending => panic!("a guarded call should return immediately"),
+        }
+    }
+
     #[test]
     fn ac8_only_the_page_may_call() {
         assert!(guard("page").is_ok());
@@ -301,17 +229,16 @@ mod tests {
     fn every_export_refuses_a_caller_other_than_page() {
         kv::reset();
         store::apply(store::append("Bikes.", 0).unwrap(), r#"{"confidence":1,"touched":[],"ops":[{"op":"create","id":"@a","kind":"statement","body":"A","format":"text"},{"op":"lens","id":"@l","stuffed":["@a"],"follow":[],"blocked":[]}]}"#).unwrap();
-        assert!(<Mod as Guest>::resolve("l1".into()).is_ok());
-        assert!(<Mod as Guest>::compile("l1".into()).is_ok());
+        assert!(ready(<Mod as Guest>::resolve("l1".into())).is_ok());
+        assert!(ready(<Mod as Guest>::compile("l1".into())).is_ok());
         for who in ["agent:claude", "mod:other"] {
             CALLER.with(|c| *c.borrow_mut() = who.into());
             let refused = |r: Result<String, String>| assert!(r.unwrap_err().starts_with("not_page"), "{who}");
-            refused(<Mod as Guest>::resolve("l1".into()).map(|_| String::new()));
-            refused(<Mod as Guest>::compile("l1".into()));
-            refused(<Mod as Guest>::view().map(|_| String::new()));
-            refused(<Mod as Guest>::submit("Hi.".into()).map(|_| String::new()));
-            refused(<Mod as Guest>::settle().map(|_| String::new()));
-            refused(<Mod as Guest>::retry(1).map(|_| String::new()));
+            refused(ready(<Mod as Guest>::resolve("l1".into())).map(|_| String::new()));
+            refused(ready(<Mod as Guest>::compile("l1".into())));
+            refused(ready(<Mod as Guest>::view()).map(|_| String::new()));
+            refused(ready(<Mod as Guest>::submit("Hi.".into())).map(|_| String::new()));
+            refused(ready(<Mod as Guest>::retry(1)).map(|_| String::new()));
         }
         CALLER.with(|c| *c.borrow_mut() = "page".into());
     }

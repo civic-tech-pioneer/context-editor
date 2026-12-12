@@ -1,5 +1,4 @@
-//! The translator: the prompt of one agent turn and the reading of its answer from the session's
-//! entries (design/TECHNICAL.md section 4; agentic-harness TECHNICAL 9.4 for the entries).
+//! The translator: the plain text prompt of one awaited agent turn (design/TECHNICAL.md 4).
 //! Pure functions; `lib.rs` makes the `sessions` calls.
 
 use serde_json::{Value, json};
@@ -156,68 +155,6 @@ pub fn prompt(
     format!("{INSTRUCTIONS}\n\nContext:\n{context}\n\nThe line:\n{line}\n")
 }
 
-/// The session input: one ACP text block holding the prompt.
-pub fn input(prompt: &str) -> String {
-    json!([{"type": "text", "text": prompt}]).to_string()
-}
-
-/// How the turn that started at entry `from` stands, read from the session's entries.
-#[derive(Debug, PartialEq)]
-pub enum Outcome {
-    /// No `idle` turn entry yet.
-    Running,
-    /// Ended `completed`: the agent's text.
-    Answered(String),
-    /// Ended `failed` (or another stop): the cause for the person.
-    Failed(String),
-}
-
-/// Reads the entries of one turn: the agent `message` text blocks from `from` on, until the first
-/// `turn` entry whose state is `idle`.
-pub fn outcome(entries: &[String], from: u64) -> Outcome {
-    let mut text = String::new();
-    for raw in entries {
-        let Ok(entry) = serde_json::from_str::<Value>(raw) else { continue };
-        if entry["i"].as_u64().is_none_or(|i| i < from) {
-            continue;
-        }
-        let body = &entry["body"];
-        match entry["kind"].as_str() {
-            Some("message") if body["role"] == "agent" => {
-                for block in body["content"].as_array().into_iter().flatten() {
-                    if block["type"] == "text" {
-                        text.push_str(block["text"].as_str().unwrap_or(""));
-                    }
-                }
-            }
-            Some("turn") if body["state"] == "idle" => {
-                let stop = &body["stop"];
-                return match stop["kind"].as_str() {
-                    Some("completed") => Outcome::Answered(text),
-                    Some("failed") => Outcome::Failed(format!(
-                        "the agent failed: {}",
-                        describe(&stop["error"])
-                    )),
-                    other => Outcome::Failed(format!(
-                        "the agent stopped: {}",
-                        other.unwrap_or("for no stated reason")
-                    )),
-                };
-            }
-            _ => {}
-        }
-    }
-    Outcome::Running
-}
-
-fn describe(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Null => "no reason given".into(),
-        other => other.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,10 +168,6 @@ mod tests {
             versions: vec![Version { n: 1, body: body.into(), change: 1, utt: 1 }],
             retracted: false,
         }
-    }
-
-    fn entry(i: u64, kind: &str, body: Value) -> String {
-        json!({"v": 1, "i": i, "kind": kind, "at": 0, "body": body}).to_string()
     }
 
     #[test]
@@ -264,9 +197,7 @@ mod tests {
             assert!(p.contains(want), "missing {want}");
         }
         assert!(!p.contains("\"open question\":") && !p.contains("\"taught\":"));
-        let blocks: Value = serde_json::from_str(&input(&p)).expect("input is JSON");
-        assert_eq!(blocks[0]["type"], "text");
-        assert_eq!(blocks[0]["text"], p.as_str());
+        assert!(p.starts_with("You translate one thing"));
     }
 
     // #15: the whole closed op set on every turn, inside the instructions.
@@ -315,24 +246,7 @@ mod tests {
         assert_eq!(picked, vec!["f1", "bikes"]);
     }
 
-    #[test]
-    fn ac2_ac3_reads_the_turn_from_its_entries() {
-        let user = json!({"role": "user", "content": [{"type": "text", "text": "x"}]});
-        let mut entries = vec![
-            entry(1, "message", user.clone()),
-            entry(2, "turn", json!({"state": "running", "since": 0})),
-        ];
-        assert_eq!(outcome(&entries, 1), Outcome::Running);
-        entries.push(entry(3, "message", json!({"role": "agent", "content": [{"type": "text", "text": "{\"ops\":"}, {"type": "text", "text": "[]}"}]})));
-        assert_eq!(outcome(&entries, 1), Outcome::Running);
-        entries.push(entry(4, "turn", json!({"state": "idle", "stop": {"kind": "completed"}})));
-        assert_eq!(outcome(&entries, 1), Outcome::Answered("{\"ops\":[]}".into()));
-        // The next turn starts at entry 5: the first turn's entries are not its own.
-        assert_eq!(outcome(&entries, 5), Outcome::Running);
-        entries.push(entry(5, "message", user));
-        entries.push(entry(6, "turn", json!({"state": "idle", "stop": {"kind": "failed", "error": "refused"}})));
-        assert_eq!(outcome(&entries, 5), Outcome::Failed("the agent failed: refused".into()));
-    }
+
 }
 
 /// J1 on the mock harness (S407-5): the inputs this module composes for J1 are the subjects the
@@ -353,7 +267,7 @@ mod j1 {
             let line = turn["line"].as_str().expect("line");
             let seq = store::append(line, 0).expect("append");
             let last = &recent[recent.len().saturating_sub(RECENT)..];
-            let got = input(&prompt(&store::snapshot(), last, store::open_question().as_ref(), seq, line));
+            let got = prompt(&store::snapshot(), last, store::open_question().as_ref(), seq, line);
             actual["turns"][n]["input"] = Value::String(got);
             store::apply(seq, &turn["answer"].to_string()).expect("the answer applies");
             recent.push((seq, line.to_string()));
@@ -378,7 +292,7 @@ mod j1 {
         assert!(s.fragments.iter().any(|f| f.kind == "label" && f.body().starts_with("blocks:")));
         assert!(s.relations.iter().any(|r| r.label == "blocks" && r.from == "f12" && r.to == "f13"));
         let last = fixture["turns"].as_array().unwrap().last().unwrap()["input"].as_str().unwrap().to_string();
-        assert!(last.contains(r#"\"taught\":[\"blocks: a requirement blocks another when it must land first\"]"#), "the taught label rides along");
+        assert!(last.contains(r#""taught":["blocks: a requirement blocks another when it must land first"]"#), "the taught label rides along");
         let f4 = s.fragments.iter().find(|f| f.id == "f4").expect("vision statement");
         assert_eq!(f4.versions.len(), 2);
         assert_eq!(f4.versions[0].utt, 1);

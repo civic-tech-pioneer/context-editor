@@ -1,60 +1,47 @@
 {
- "fakes": {
-  "mods:agent/sessions": {
-   "start": {
-    "err": {
-     "refused": [
-      {
-       "field": "profile",
-       "backend": "mock",
-       "model": "",
-       "reason": "no installed role"
+  "fakes": {
+    "mods:agent/sessions": {
+      "role-turn": {
+        "err": {
+          "refused": "profile: this role has tools"
+        }
       }
-     ]
     }
-   }
-  }
- },
- "steps": [
-  {
-   "call": "api.submit",
-   "args": {
-    "text": "New project: bike sharing."
-   },
-   "returns": {
-    "ok": 1
-   }
   },
-  {
-   "call": "api.settle",
-   "returns": {
-    "ok": false
-   }
-  },
-  {
-   "call": "api.view",
-   "returns": {
-    "ok": {
-     "changes": [],
-     "lenses": [],
-     "focus": [],
-     "fragments": [],
-     "log": [
-      {
-       "cause": "no agent allowed: no installed role (profile)",
-       "changes": [],
-       "seq": 1,
-       "state": "untranslated",
-       "text": "New project: bike sharing.",
-       "touched": [],
-       "answered-by": null
+  "steps": [
+    {
+      "call": "api.submit",
+      "args": {
+        "text": "New project: bike sharing."
+      },
+      "returns": {
+        "ok": 1
       }
-     ],
-     "pending": false,
-     "relations": [],
-     "question": null
+    },
+    {
+      "call": "api.view",
+      "returns": {
+        "ok": {
+          "changes": [],
+          "lenses": [],
+          "focus": [],
+          "fragments": [],
+          "log": [
+            {
+              "cause": "the agent layer refused: profile: this role has tools",
+              "changes": [],
+              "seq": 1,
+              "state": "untranslated",
+              "text": "New project: bike sharing.",
+              "touched": [],
+              "answered-by": null
+            }
+          ],
+          "pending": false,
+          "relations": [],
+          "question": null
+        }
+      }
     }
-   }
-  }
- ]
+  ]
 }

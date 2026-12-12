@@ -1,165 +1,57 @@
 {
- "fakes": {
-  "mods:agent/sessions": {
-   "start": {
-    "ok": "s1"
-   },
-   "say": {
-    "ok": 5
-   },
-   "read": {
-    "ok": {
-     "entries": [
-      "{\"v\": 1, \"i\": 1, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": []}}",
-      "{\"v\": 1, \"i\": 2, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
-      "{\"v\": 1, \"i\": 3, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"ops\\\": [{\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@a\\\", \\\"kind\\\": \\\"statement\\\", \\\"body\\\": \\\"The app shows nearby bikes on a map.\\\"}, {\\\"op\\\": \\\"create\\\", \\\"id\\\": \\\"@b\\\", \\\"kind\\\": \\\"statement\\\", \\\"body\\\": \\\"The map shows where bikes can be parked.\\\"}], \\\"confidence\\\": 0.9, \\\"touched\\\": []}\"}]}}",
-      "{\"v\": 1, \"i\": 4, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"completed\"}}}",
-      "{\"v\": 1, \"i\": 5, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": []}}",
-      "{\"v\": 1, \"i\": 6, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
-      "{\"v\": 1, \"i\": 7, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"ops\\\": [{\\\"op\\\": \\\"ask\\\", \\\"question\\\": \\\"Which map statement?\\\", \\\"proposals\\\": [{\\\"op\\\": \\\"retract\\\", \\\"id\\\": \\\"f1\\\"}, {\\\"op\\\": \\\"retract\\\", \\\"id\\\": \\\"f2\\\"}]}], \\\"confidence\\\": 0.5, \\\"touched\\\": [\\\"f1\\\", \\\"f2\\\"]}\"}]}}",
-      "{\"v\": 1, \"i\": 8, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"completed\"}}}"
-     ],
-     "last": 8
-    }
-   }
-  }
- },
- "steps": [
-  {
-   "call": "api.submit",
-   "args": {
-    "text": "Two map statements."
-   },
-   "returns": {
-    "ok": 1
-   }
-  },
-  {
-   "call": "api.settle",
-   "returns": {
-    "ok": true
-   }
-  },
-  {
-   "call": "api.submit",
-   "args": {
-    "text": "Drop the map thing."
-   },
-   "returns": {
-    "ok": 2
-   }
-  },
-  {
-   "call": "api.settle",
-   "returns": {
-    "ok": true
-   }
-  },
-  {
-   "call": "api.retry",
-   "args": {
-    "seq": 2
-   },
-   "returns": {
-    "err": "not_untranslated: line 2 is asked; only an untranslated line can be retried"
-   }
-  },
-  {
-   "call": "api.view",
-   "returns": {
-    "ok": {
-     "changes": [
-      {
-       "op": "{\"op\":\"create\",\"id\":\"f1\",\"kind\":\"statement\",\"body\":\"The app shows nearby bikes on a map.\",\"format\":\"text\"}",
-       "seq": 1,
-       "utt": 1
-      },
-      {
-       "op": "{\"op\":\"create\",\"id\":\"f2\",\"kind\":\"statement\",\"body\":\"The map shows where bikes can be parked.\",\"format\":\"text\"}",
-       "seq": 2,
-       "utt": 1
-      },
-      {
-       "op": "{\"op\":\"focus\",\"ids\":[\"f2\"]}",
-       "seq": 3,
-       "utt": 1
-      },
-      {
-       "op": "{\"op\":\"ask\",\"question\":\"Which map statement?\",\"proposals\":[{\"id\":\"f1\",\"op\":\"retract\"},{\"id\":\"f2\",\"op\":\"retract\"}]}",
-       "seq": 4,
-       "utt": 2
-      }
-     ],
-     "lenses": [],
-     "focus": [
-      "f2"
-     ],
-     "fragments": [
-      {
-       "body": "The app shows nearby bikes on a map.",
-       "format": "text",
-       "id": "f1",
-       "kind": "statement",
-       "retracted": false,
-       "versions": [
-        {
-         "body": "The app shows nearby bikes on a map.",
-         "change": 1,
-         "n": 1,
-         "utt": 1
+  "fakes": {
+    "mods:agent/sessions": {
+      "role-turn": {
+        "ok": {
+          "session": "s1",
+          "turn": 1,
+          "answer": "{\"ops\": [{\"op\": \"create\", \"id\": \"@a\", \"kind\": \"statement\", \"body\": \"The map shows nearby bikes.\"}], \"confidence\": 0.5, \"touched\": []}"
         }
-       ]
-      },
-      {
-       "body": "The map shows where bikes can be parked.",
-       "format": "text",
-       "id": "f2",
-       "kind": "statement",
-       "retracted": false,
-       "versions": [
-        {
-         "body": "The map shows where bikes can be parked.",
-         "change": 2,
-         "n": 1,
-         "utt": 1
-        }
-       ]
       }
-     ],
-     "log": [
-      {
-       "answered-by": null,
-       "cause": null,
-       "changes": [
-        1,
-        2,
-        3
-       ],
-       "seq": 1,
-       "state": "translated",
-       "text": "Two map statements.",
-       "touched": []
-      },
-      {
-       "answered-by": null,
-       "cause": null,
-       "changes": [
-        4
-       ],
-       "seq": 2,
-       "state": "asked",
-       "text": "Drop the map thing.",
-       "touched": [
-        "f1",
-        "f2"
-       ]
-      }
-     ],
-     "pending": false,
-     "question": 2,
-     "relations": []
     }
-   }
-  }
- ]
+  },
+  "steps": [
+    {
+      "call": "api.submit",
+      "args": {
+        "text": "Two map statements."
+      },
+      "returns": {
+        "ok": 1
+      }
+    },
+    {
+      "call": "api.view",
+      "returns": {
+        "ok": {
+          "log": [
+            {
+              "seq": 1,
+              "text": "Two map statements.",
+              "state": "asked",
+              "cause": null,
+              "changes": [
+                1
+              ],
+              "touched": [],
+              "answered-by": null
+            }
+          ],
+          "changes": [
+            {
+              "seq": 1,
+              "utt": 1,
+              "op": "{\"op\":\"ask\",\"question\":\"Did I read this right?\",\"proposals\":[{\"body\":\"The map shows nearby bikes.\",\"format\":\"text\",\"id\":\"@a\",\"kind\":\"statement\",\"op\":\"create\"}]}"
+            }
+          ],
+          "fragments": [],
+          "relations": [],
+          "lenses": [],
+          "focus": [],
+          "pending": false,
+          "question": 1
+        }
+      }
+    }
+  ]
 }

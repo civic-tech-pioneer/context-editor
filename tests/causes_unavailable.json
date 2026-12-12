@@ -1,0 +1,47 @@
+{
+  "fakes": {
+    "mods:agent/sessions": {
+      "role-turn": {
+        "err": {
+          "unavailable": "backend: no account"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "call": "api.submit",
+      "args": {
+        "text": "New project: bike sharing."
+      },
+      "returns": {
+        "ok": 1
+      }
+    },
+    {
+      "call": "api.view",
+      "returns": {
+        "ok": {
+          "changes": [],
+          "lenses": [],
+          "focus": [],
+          "fragments": [],
+          "log": [
+            {
+              "cause": "the agent is unavailable: backend: no account",
+              "changes": [],
+              "seq": 1,
+              "state": "untranslated",
+              "text": "New project: bike sharing.",
+              "touched": [],
+              "answered-by": null
+            }
+          ],
+          "pending": false,
+          "relations": [],
+          "question": null
+        }
+      }
+    }
+  ]
+}
