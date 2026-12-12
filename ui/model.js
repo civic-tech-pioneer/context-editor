@@ -105,7 +105,7 @@
         const after = op.after ? children.indexOf(op.after) : -1;
         children.splice(after + 1, 0, op.entry);
       }
-      return { id, kind: f.kind, body: f.body, children: children.filter((k) => !seen.has(k)).map((k) => node(k, document, seen)) };
+      return { id, kind: f.kind, body: f.body, children: children.flatMap((k) => seen.has(k) ? [] : [node(k, document, seen)]) };
     };
     const docs = [];
     for (const p of frags) {
