@@ -116,7 +116,6 @@
       }
       turns.shift();
       await read();
-      if (turns[0]) turns[0].before = snap?.log.length || 0;
       if (failedSubmit && !$('say').value && !snap?.log.some((u) => u.seq > item.before && u.text === item.args.text)) {
         $('say').value = item.args.text;
       }
@@ -379,7 +378,7 @@
     replayAt = null; render();
     field.value = '';
     clearAlert();
-    turns.push({ fn: 'submit', args: { text }, before: snap?.log.length || 0 });
+    turns.push({ fn: 'submit', args: { text } });
     render();
     runTurns();
   });
