@@ -629,6 +629,15 @@ pub fn snapshot() -> Snapshot {
 mod tests {
     use super::*;
 
+    #[test]
+    #[allow(non_snake_case)]
+    fn regress_S465_line_left_pending_by_a_dropped_turn_can_be_retried() {
+        fresh();
+        assert_eq!(append("Third line, then the tab reloads.", 1), Ok(1));
+        // watane refuses a cancelled call's commit, so only the `pending` committed before the turn stays.
+        assert_eq!(retry(1), Ok(()), "a line whose turn was dropped stays pending with no way to retry");
+    }
+
     const J1_FIRST: &str = r#"{"ops":[
       {"op":"create","id":"@p","kind":"project","body":"bike sharing"},
       {"op":"create","id":"@v","kind":"vision","body":"Vision"},
