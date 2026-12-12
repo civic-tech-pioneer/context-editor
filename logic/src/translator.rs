@@ -57,6 +57,7 @@ fn preset() -> Value {
         "name": "software engineering",
         "kinds": ["project", "vision", "functional", "technical", "section", "statement"],
         "labels": ["part-of", "realises", "refines", "contradicts"],
+        "directions": {"part-of": "part to whole", "realises": "from the realising fragment to the realised one"},
     })
 }
 
@@ -209,6 +210,15 @@ mod tests {
         let p = prompt(&Snapshot::default(), &[], None, 1, "A gardening context");
         assert!(p.contains("\"preset\":null"));
         assert!(!p.contains("\"contradicts\""));
+        assert!(!p.contains("realised"), "{p}");
+    }
+
+    #[test]
+    fn ac1_chosen_preset_explains_realises_direction() {
+        let mut view = Snapshot::default();
+        view.preset = Some("software engineering".into());
+        let p = prompt(&view, &[], None, 1, "A functional requirement");
+        assert!(p.contains("from the realising fragment to the realised one"), "{p}");
     }
 
     #[test]
