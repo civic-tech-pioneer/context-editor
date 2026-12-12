@@ -98,6 +98,9 @@ async fn translate(utt: u64) {
     let prompt = translator::prompt(&store::snapshot(), &recent, question.as_ref(), utt, &line.text);
     let tries = store::status(utt).map_or(0, |s| s.tries);
     let key = translator::key(utt, tries);
+    // The real kernel registers a client on profile lookup. Its console can then pin
+    // this mod's profile for the person, even when the first turn was refused.
+    let _ = sessions::profiles().await;
     let mut role = Box::pin(sessions::role_turn(key, translator::PROFILE.into(), prompt));
     let mut cancelled = Box::pin(watane::host::caller::on_cancel());
     let result = poll_fn(|cx| {

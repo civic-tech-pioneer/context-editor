@@ -171,6 +171,15 @@ collect link is a cycle edge, W34). The instructions travel in the turn's
 input, composed by the mod, with the context and the line as JSON data
 after them.
 
+On watane 0.2.0 the companion mod builds and exports
+`mods:agent/offers@0.2.0`, with the same profile document. The current
+agentic-harness kernel does not collect it: its offer methods return
+`offers-unavailable`. The participant stores that document under
+`context-editor` in the agent console, then allows `local/context-editor`
+for the stored profile. The real-kernel browser journey uses that console
+route. Live offer collection waits on watane S452's own-slug collect outlet
+and the agent kernel's follow-up. Refs civic-tech-pioneer/agentic-harness#298.
+
 ## 5. Lenses
 
 Realises: F-LNS-1, F-LNS-2, F-LNS-3, F-LNS-4.

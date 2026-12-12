@@ -1,6 +1,7 @@
 {
   "fakes": {
     "mods:agent/sessions": {
+      "profiles": [],
       "role-turn": {
         "err": {
           "unavailable": "backend: no account"
