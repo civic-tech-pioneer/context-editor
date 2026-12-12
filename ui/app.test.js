@@ -58,6 +58,27 @@ function page(calls, clipboard = []) {
 
 const snapshot = (pending) => ({ log: [], changes: [], fragments: [], relations: [], focus: [], pending });
 
+test('regress_S465_awaited_line_shows_translating_without_changed', async () => {
+  let finish;
+  const first = new Promise((resolve) => { finish = resolve; });
+  let started = false;
+  const pending = { ...snapshot(true), log: [{ seq: 1, text: 'first', state: 'pending', changes: [], touched: [] }] };
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: started ? pending : snapshot(false) };
+    if (fn === 'submit') { started = true; return { ok: await first }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  // watane sends `changed` only when the call's chain completes, not at the mid-call commit.
+  const text = (n) => [n.textContent, ...n.children.map(text)].join(' ');
+  const shown = p.element('log').children.map(text).join(' ');
+  finish(1);
+  assert.match(shown, /first[\s\S]*translating/, 'the awaited line is not on the page: ' + JSON.stringify(shown));
+});
+
 test('F-TRN-6 a failed awaited submit keeps its message after the next view succeeds', async () => {
   let views = 0;
   const p = page(async (fn) => {
