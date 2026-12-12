@@ -41,7 +41,7 @@ function page(calls, clipboard = []) {
     },
   };
   const watane = {
-    call: (fn, args) => fn === 'api.recover' ? Promise.resolve({ ok: null }) : calls(fn.replace(/^api\./, ''), args),
+    call: (fn, args) => fn === 'api.recover' && !calls.recover ? Promise.resolve({ ok: null }) : calls(fn.replace(/^api\./, ''), args),
     on: (f) => { onMessage = f; },
   };
   const ctx = { document, watane, CE, navigator: { clipboard: { writeText: async (s) => clipboard.push(s) } }, setTimeout: (f) => { timers.push(f); return timers.length; }, Date, Map, Set, String };
@@ -57,6 +57,26 @@ function page(calls, clipboard = []) {
 }
 
 const snapshot = (pending) => ({ log: [], changes: [], fragments: [], relations: [], focus: [], pending });
+
+test('regress_S465_trapped_turn_in_this_tab_is_recovered_with_retry', async () => {
+  let recovered = false, submitted = false;
+  const row = () => ({ seq: 1, text: 'first', state: recovered ? 'untranslated' : 'pending', cause: recovered ? 'This translation stopped before it could finish. Try again.' : null, changes: [], touched: [] });
+  const calls = async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: submitted ? [row()] : [] } };
+    if (fn === 'recover') { if (submitted) recovered = true; return { ok: submitted }; }
+    if (fn === 'submit') { submitted = true; throw new Error('wasm trap: state write'); }
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const li = p.element('log').children[0];
+  assert.strictEqual(li.attrs['data-state'], 'untranslated', 'a trapped turn stays translating until a reload');
+  assert.ok(li.children.some((n) => n.classes.has('retry')));
+});
 
 test('regress_S465_awaited_line_shows_translating_without_changed', async () => {
   let finish;
