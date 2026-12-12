@@ -73,7 +73,7 @@ test('F-TRN-6 a failed awaited submit keeps its message after the next view succ
   assert.match(p.alert(), /submit broke/);
 });
 
-test('F-TRN-3 F-VIEW-3 two quick lines await in order while replay and view respond', async () => {
+test('F-TRN-3 F-TRN-7 F-VIEW-3 two quick lines await in order while replay and view respond', async () => {
   let finishFirst, enteredSecond = false, views = 0;
   const first = new Promise((resolve) => { finishFirst = resolve; });
   const calls = [];
