@@ -2,7 +2,25 @@
 //! with no host imports, use an in-memory map instead (design/TECHNICAL.md 3).
 
 #[cfg(not(test))]
-pub use crate::watane::host::state::{delete, get, put};
+pub fn get(key: &str) -> Option<Vec<u8>> {
+    crate::watane::host::state::get(key).expect("state read")
+}
+#[cfg(not(test))]
+pub fn put(key: &str, value: &[u8]) {
+    crate::watane::host::state::put(key, value).expect("state write");
+}
+#[cfg(not(test))]
+pub fn delete(key: &str) {
+    crate::watane::host::state::delete(key).expect("state delete");
+}
+
+#[cfg(not(test))]
+pub fn commit() -> Result<(), String> {
+    crate::watane::host::state::commit().map_err(|e| format!("state commit: {e:?}"))
+}
+
+#[cfg(test)]
+pub fn commit() -> Result<(), String> { Ok(()) }
 
 #[cfg(test)]
 mod fake {

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MOCK_REPO = 'https://github.com/civic-tech-pioneer/agentic-harness.git';
-const MOCK_COMMIT = 'd4308a4ac7d9f5e0bb572ec84565bd650349c271';
+const MOCK_COMMIT = 'a114461d5ff806460a30b1d8a09458b0e5565488';
 const STEP_MS = 20000;
 
 let step = 'start';
@@ -104,6 +104,8 @@ try {
     if (!r || r.ok === undefined) throw new Error('script.install: ' + JSON.stringify(r));
   };
   for (const t of fx.turns) if (!t.late) await install(t);
+  const allowed = await call(port, 'agent', 'script.allow', { client: 'local/context-editor', profile: fx.profile });
+  if (!allowed || allowed.ok === undefined) throw new Error('script.allow: ' + JSON.stringify(allowed));
 
   say('open the page in Chromium');
   browser = await playwright.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});

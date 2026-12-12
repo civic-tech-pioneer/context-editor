@@ -1,62 +1,47 @@
 {
- "fakes": {
-  "mods:agent/sessions": {
-   "start": {
-    "ok": "s1"
-   },
-   "read": {
-    "ok": {
-     "entries": [
-      "{\"v\": 1, \"i\": 1, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"user\", \"content\": []}}",
-      "{\"v\": 1, \"i\": 2, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"running\", \"since\": 0}}",
-      "{\"v\": 1, \"i\": 3, \"kind\": \"message\", \"at\": 0, \"body\": {\"role\": \"agent\", \"content\": [{\"type\": \"text\", \"text\": \"\"}]}}",
-      "{\"v\": 1, \"i\": 4, \"kind\": \"turn\", \"at\": 0, \"body\": {\"state\": \"idle\", \"stop\": {\"kind\": \"failed\", \"error\": \"refused\"}}}"
-     ],
-     "last": 4
-    }
-   }
-  }
- },
- "steps": [
-  {
-   "call": "api.submit",
-   "args": {
-    "text": "New project: bike sharing."
-   },
-   "returns": {
-    "ok": 1
-   }
-  },
-  {
-   "call": "api.settle",
-   "returns": {
-    "ok": true
-   }
-  },
-  {
-   "call": "api.view",
-   "returns": {
-    "ok": {
-     "changes": [],
-     "lenses": [],
-     "focus": [],
-     "fragments": [],
-     "log": [
-      {
-       "cause": "the agent failed: refused",
-       "changes": [],
-       "seq": 1,
-       "state": "untranslated",
-       "text": "New project: bike sharing.",
-       "touched": [],
-       "answered-by": null
+  "fakes": {
+    "mods:agent/sessions": {
+      "role-turn": {
+        "err": {
+          "failed": "refused"
+        }
       }
-     ],
-     "pending": false,
-     "relations": [],
-     "question": null
     }
-   }
-  }
- ]
+  },
+  "steps": [
+    {
+      "call": "api.submit",
+      "args": {
+        "text": "New project: bike sharing."
+      },
+      "returns": {
+        "ok": 1
+      }
+    },
+    {
+      "call": "api.view",
+      "returns": {
+        "ok": {
+          "changes": [],
+          "lenses": [],
+          "focus": [],
+          "fragments": [],
+          "log": [
+            {
+              "cause": "the agent failed: refused",
+              "changes": [],
+              "seq": 1,
+              "state": "untranslated",
+              "text": "New project: bike sharing.",
+              "touched": [],
+              "answered-by": null
+            }
+          ],
+          "pending": false,
+          "relations": [],
+          "question": null
+        }
+      }
+    }
+  ]
 }
