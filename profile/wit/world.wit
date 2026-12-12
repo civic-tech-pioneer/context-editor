@@ -1,5 +1,5 @@
-package mods:context-editor-profile@0.1.0;
+package mods:context-editor-profile@0.2.0;
 
 world context-editor-profile-mod {
-  export mods:agent/offers@0.1.0;
+  export mods:agent/offers@0.2.0;
 }

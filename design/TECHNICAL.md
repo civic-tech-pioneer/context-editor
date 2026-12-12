@@ -10,17 +10,15 @@ record); the build team owns it from here and may change it, recording why.
 
 Realises: –, motivated by the watane mod model (`spec/TECHNICAL.md` 3, 4).
 
-- A watane mod: a logic part (a Wasm component built from Rust) and a page.
-  The logic part is a reactor: each call runs in a new instance, and its
-  writes commit only when the call succeeds (`spec/TECHNICAL.md` 4).
-- Per call: 64 MiB memory, bounded fuel and about 10 s, no threads
-  (`host/TECHNICAL.md` 6.2). A call must not fold a large log from scratch
+- A watane 0.2.0 mod: a logic part (an async Wasm component built from Rust)
+  and a page. An awaited call can commit its pending state before it asks the
+  agent; a later view call sees that state.
+- Per call: bounded memory and fuel, no threads. A call must not fold a large log from scratch
   on every request; it keeps the folded view in state (section 3).
 - The mod's own storage is `watane:host/state` (key to bytes).
-- Agent turns run on Claude or Codex through the agent layer, which mods
-  use today to start sessions and read their answers; the route is the
-  kernel's `mods:agent/sessions`, on a profile the participant allows for
-  this mod (assumed: agentic-harness design, sections 2.3 and 9.10).
+- Agent turns run on Claude or Codex through the agent layer's awaited
+  `mods:agent/sessions@0.2.0.role-turn`, on a profile the participant allows
+  for this mod (agentic-harness design, sections 2.3 and 9.10).
 - The context lives in the mod's own storage, `watane:host/state`; other
   mods cannot read it.
 - No microphone. Speech in this horizon is the operating system's dictation
@@ -33,7 +31,7 @@ Realises: F-LOG-*, F-TRN-*, F-VIEW-*.
 | Part | Reason to exist | Depends on |
 |---|---|---|
 | store (logic) | Sole writer of the log, the changes and the folded view; validates every change | `watane:host/state` |
-| translator (logic) | Runs one agent turn per utterance and turns its answer into changes | store; `mods:agent/sessions` |
+| translator (logic) | Awaits one agent role turn per utterance and turns its answer into changes | store; `mods:agent/sessions@0.2.0` |
 | lens and compile (logic) | Resolves a lens and orders and renders a cut | store |
 | page | The log, graph and document panes, the replay control, the lens bar | logic through `/call` and `/events` |
 
@@ -106,7 +104,7 @@ State keys (S407: the view is split, so no value holds the whole context):
 | `f/<id>` | one fragment: kind, format, its versions (body, change, utterance), retracted |
 | `r/<id>` | one relation: from, to, label, the change and utterance that made it |
 | `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
-| `head` | the last utterance, change, fragment and relation numbers; the session; the turn that runs and the queue (section 4); the utterance whose question is open (`ask`) |
+| `head` | the last utterance, change, fragment and relation numbers; the utterance whose question is open (`ask`) |
 | `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering |
 
 Like fragment versions, cited versions accumulate in each `l/<id>` value; enough lens edits
@@ -122,8 +120,8 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    taught labels and kinds (always, also in a narrowed view), and the
    preset. Under 300 fragments the whole view is sent instead (assumed).
    No embeddings.
-2. Ask: one kernel session per context, `say` with the gathered context and
-   the utterance as data, and an instruction to answer with one JSON
+2. Ask: one awaited `role-turn` call per utterance, with the gathered context
+   and the utterance as data, and an instruction to answer with one JSON
    document `{ops: [Op], confidence: 0..1, touched: [id]}` and nothing else.
    `touched` names existing fragments the utterance concerns (F-FOC-4); the
    store keeps it in the utterance's status, and when the answer neither
@@ -148,30 +146,23 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    changes cite the answering utterance, never the asking one. A failed
    answer leaves the question open; a new ask replaces it (S409).
 
-A translation in progress is the utterance in state `pending` (F-TRN-7).
-Retry (F-TRN-6): `retry` turns an `untranslated` utterance back to
-`pending` and queues it; its turn's key is `context-editor:utt:<seq>:<tries>`
-so the kernel starts a new turn instead of returning the failed one (S409).
-The turn's entries are read back from the kernel; the turn ends at the
-first `turn` entry in state `idle` after the turn's first entry, and the
-answer is the text blocks of the agent `message` entries before it
-(agentic-harness design, section 9.4).
+A translation in progress is an utterance in state `pending` (F-TRN-7).
+`submit` appends the line and commits this state, then awaits one
+`sessions.role-turn` with key `context-editor:utt:<seq>`, profile
+`context-editor`, and the plain text prompt. It applies the returned answer
+through the store's validation. `retry` moves an untranslated line to pending,
+commits, and awaits a new turn under key `context-editor:utt:<seq>:<tries>`.
+The page serializes its submitted and retried lines, so the next prompt sees
+the previous line's checked changes, while its views, replay and history stay
+responsive. Its queued lines are displayed as waiting. It re-reads on host
+`changed` messages and after each awaited call; it never polls for a turn.
 
-No call waits for a turn (S407). `submit` appends the utterance, queues it,
-and starts its turn when none runs: `sessions.start` for the context's
-first turn (key `context-editor:utt:<seq>`, profile `context-editor`,
-overlay `{}`), `say` on the same session after that; `head` keeps the
-session and the turn's first entry. `settle` reads the entries; while the
-turn runs it changes nothing; once it ended it applies the answer (or
-marks the cause), and starts the next queued utterance's turn, so each
-turn sees the changes of the one before. The page calls `settle` about
-once a second while an utterance is pending. Turns run one at a time.
-
-Causes, in the person's words: "no agent allowed: <reason>" (`start`
-refused), "the agent layer refused: <error>", "the agent failed: <error>"
-(`idle {failed}`), "the answer could not be read: …", "the answer broke a
-rule: …" (step 3), "the agent was unsure" (below 0.7, until asking is
-built, E4).
+A typed `role-error` becomes an untranslated status with a cause in the
+person's words: "no agent allowed", "the agent layer refused", "the agent is
+unavailable", "the agent failed", or "the answer could not be read". A
+completed answer that fails the closed op check says "the answer broke a
+rule". The store keeps the utterance and its retry count. The kernel's
+deadline or Stop returns a failed turn through C5-async.
 
 The profile: a tool-less `context-editor` profile, offered by the
 companion mod `context-editor-profile` (`profile/`), since a mod that
