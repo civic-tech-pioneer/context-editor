@@ -1,6 +1,7 @@
 {
   "fakes": {
     "mods:agent/sessions": {
+      "profiles": [],
       "role-turn": {
         "ok": {
           "session": "s1",

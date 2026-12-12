@@ -41,9 +41,10 @@ starts with a `//!` line naming the TECHNICAL section that owns it.
 | Gate (CI's `gate` check) | `.claude/factory/check.sh <task>`: Markdown links, `watane-dev doctor`, `watane-dev test` (Rust unit tests as Wasm, `tests/*.json`) | ~1 min |
 | Page functions | `node --test 'ui/*.test.js'` | seconds |
 | Profile mod | `watane-dev test --json --dir profile` | ~30 s |
-| J1 to J7 end to end (slow) | `node tests/j1/run.mjs` (needs watane-dev, git, Node with `playwright`, Chromium): clones the agentic-harness mock at a pinned commit, runs its contract test, serves this mod linked to it, scripts each answer under the exact inputs of `logic/src/j1.rs`, and types the lines in Chromium (one line’s script is installed only after it failed, to retry it). Slow because it builds two mods and drives a browser; only it proves the real kernel route, the exact prompts against the mock, the page landing each change and a clipboard copy from a click. `AGENT_MOCK_DIR` uses a local mock; `J1_SCREENSHOT=<png>` keeps a picture | ~55 s |
+| J1 to J7 with the mock (slow) | `node tests/j1/run.mjs` (needs watane-dev, git, Node with `playwright`, Chromium): clones the agentic-harness mock at a pinned commit, runs its contract test, serves this mod linked to it, scripts each answer under the exact inputs of `logic/src/j1.rs`, and types the lines in Chromium (one line’s script is installed only after it failed, to retry it). `AGENT_MOCK_DIR` uses a local mock; `J1_SCREENSHOT=<png>` keeps a picture | ~55 s |
+| J1 to J7 with the real kernel (slow) | `node tests/j1/real.mjs` (also needs `fake-claude` from pinned Watane): builds the agentic-harness main kernel at a pinned commit, stores the companion profile in its console, allows `local/context-editor`, and drives the same page assertions against one awaited kernel turn per line. `AGENT_KERNEL_DIR`, `AGENT_KERNEL_TARGET`, and `WATANE_FAKE_CLAUDE` can use local builds. | several minutes |
 
-CI runs the gate (`factory.yml`) and the three rows above (`mod-tests.yml`). A change to the
+CI runs the gate (`factory.yml`) and the four rows above (`mod-tests.yml`). A change to the
 prompt (`logic/src/translator.rs`) changes the J1 inputs: the unit test `translator::j1` fails and
 prints the fixture as it should read; paste it into `logic/src/j1.rs`.
 

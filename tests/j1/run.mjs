@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MOCK_REPO = 'https://github.com/civic-tech-pioneer/agentic-harness.git';
 const MOCK_COMMIT = 'a114461d5ff806460a30b1d8a09458b0e5565488';
+const REAL_KERNEL = process.env.CE_REAL_KERNEL === '1';
+const KERNEL_COMMIT = 'a114461d5ff806460a30b1d8a09458b0e5565488';
 const STEP_MS = 20000;
 
 let step = 'start';
@@ -26,6 +28,15 @@ const say = (s) => { step = s; console.log('- ' + s); };
 const missing = (what) => { console.error('missing prerequisite: ' + what); process.exit(2); };
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const json = (out) => JSON.parse(out.trim().split('\n').pop());
+const ok = (result, label) => { if (!result || result.err !== undefined || result.ok === undefined) throw new Error(label + ': ' + JSON.stringify(result)); return result.ok; };
+async function until(label, read, ms = STEP_MS) {
+  const end = Date.now() + ms; let last;
+  while (Date.now() < end) {
+    try { last = await read(); if (last) return last; } catch (e) { last = String(e); }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(label + ': timed out (' + JSON.stringify(last) + ')');
+}
 
 function fixture() {
   const src = readFileSync(join(ROOT, 'logic/src/j1.rs'), 'utf8');
@@ -69,43 +80,80 @@ function call(port, host, fn, args) {
 try {
   const fx = fixture();
 
-  say('the mock harness at ' + MOCK_COMMIT.slice(0, 8));
-  let mockSrc = process.env.AGENT_MOCK_DIR;
-  if (!mockSrc) {
-    const checkout = join(tmp, 'agentic-harness');
-    run('git', ['clone', '--quiet', '--filter=blob:none', '--no-checkout', MOCK_REPO, checkout]);
-    run('git', ['-C', checkout, 'checkout', '--quiet', MOCK_COMMIT, '--', 'mock']);
-    mockSrc = join(checkout, 'mock');
+  const agent = join(tmp, 'agent');
+  if (REAL_KERNEL) {
+    say('the real kernel at ' + KERNEL_COMMIT.slice(0, 8));
+    let source = process.env.AGENT_KERNEL_DIR;
+    if (!source) {
+      source = join(tmp, 'agentic-harness');
+      run('git', ['clone', '--quiet', '--filter=blob:none', '--no-checkout', MOCK_REPO, source]);
+      run('git', ['-C', source, 'checkout', '--quiet', KERNEL_COMMIT]);
+    }
+    const kernel = join(source, 'kernel');
+    const target = process.env.AGENT_KERNEL_TARGET || join(kernel, 'target');
+    if (!existsSync(join(target, 'wasm32-wasip2/release/agent_mod.wasm'))) {
+      run('cargo', ['build', '--locked', '--release', '--target', 'wasm32-wasip2', '-p', 'agent-mod'], { cwd: kernel, timeout: 900000 });
+    }
+    cpSync(join(kernel, 'wasm'), agent, { recursive: true, filter: (p) => !/\/(target|\.git)(\/|$)|logic\.wasm$/.test(p) });
+    cpSync(join(target, 'wasm32-wasip2/release/agent_mod.wasm'), join(agent, 'logic.wasm'));
+    rmSync(join(agent, 'ui'), { recursive: true, force: true });
+    cpSync(join(source, 'ui'), join(agent, 'ui'), { recursive: true });
+    const added = json(run('watane-dev', ['add', join(source, 'provider'), '--json', '--dir', agent]));
+    if (!added.ok) throw new Error('kernel provider: ' + JSON.stringify(added.errors));
+  } else {
+    say('the mock harness at ' + MOCK_COMMIT.slice(0, 8));
+    let mockSrc = process.env.AGENT_MOCK_DIR;
+    if (!mockSrc) {
+      const checkout = join(tmp, 'agentic-harness');
+      run('git', ['clone', '--quiet', '--filter=blob:none', '--no-checkout', MOCK_REPO, checkout]);
+      run('git', ['-C', checkout, 'checkout', '--quiet', MOCK_COMMIT, '--', 'mock']);
+      mockSrc = join(checkout, 'mock');
+    }
+    cpSync(mockSrc, agent, { recursive: true, filter: (p) => !/\/(target|\.git)(\/|$)|logic\.wasm$/.test(p) });
+    // Both mods use the host WIT of this watane release.
+    cpSync(join(ROOT, 'wit/deps/watane-host/host.wit'), join(agent, 'wit/deps/watane-host/host.wit'));
+    say("the mock's own contract test (its part of C5 conformance)");
+    const mt = json(run('watane-dev', ['test', '--json', '--dir', agent]));
+    if (!mt.ok) throw new Error('mock contract test: ' + JSON.stringify(mt.errors));
   }
-  const mock = join(tmp, 'mock');
-  cpSync(mockSrc, mock, { recursive: true, filter: (p) => !/\/(target|\.git)(\/|$)|logic\.wasm$/.test(p) });
-  // The mock imports only state, caller and streams, the same in every host.wit; watane-dev links
-  // a provider only when its host.wit is byte for byte its own (spike 1 of S407).
-  cpSync(join(ROOT, 'wit/deps/watane-host/host.wit'), join(mock, 'wit/deps/watane-host/host.wit'));
-
-  say("the mock's own contract test (its part of C5 conformance)");
-  const mt = json(run('watane-dev', ['test', '--json', '--dir', mock]));
-  if (!mt.ok) throw new Error('mock contract test: ' + JSON.stringify(mt.errors));
 
   say('serve the context editor with mods:agent linked to the mock');
   cpSync(ROOT, mod, { recursive: true, filter: (p) => !/\/(target|\.git|node_modules|profile|factory|design|\.github|\.claude)(\/|$)|logic\.wasm$/.test(p.slice(ROOT.length)) });
-  writeFileSync(join(mod, '.watane-dev.json'), JSON.stringify({ local_providers: { agent: mock } }));
-  const sv = json(run('watane-dev', ['serve', '--json', '--dir', mod], { timeout: 600000 }));
+  if (REAL_KERNEL) {
+    cpSync(join(agent, 'wit/deps'), join(mod, 'wit/deps'), { recursive: true });
+    const added = json(run('watane-dev', ['add', agent, '--json', '--dir', mod]));
+    if (!added.ok) throw new Error('context editor agent dependency: ' + JSON.stringify(added.errors));
+  }
+  writeFileSync(join(mod, '.watane-dev.json'), JSON.stringify({ local_providers: { agent } }));
+  const serveArgs = ['serve', '--json', '--dir', mod];
+  if (REAL_KERNEL) serveArgs.push('--profile-manager-answer', 'allow', '--profile-change-answer', 'allow', '--profile-access-answer', 'allow');
+  const sv = json(run('watane-dev', serveArgs, { timeout: 600000 }));
   if (!sv.ok) throw new Error('serve: ' + JSON.stringify(sv.errors));
   served = true;
   const page = sv.result.pages.find((p) => p.slug === 'context-editor');
   const port = new URL(page.url).port;
 
-  say('script the mock: one answer per exact input');
+  say(REAL_KERNEL ? 'prepare the real kernel profile and scripted Claude' : 'script the mock: one answer per exact input');
+  const fake = REAL_KERNEL ? join(dirname(sv.result.home), 'claude', 'fake-claude.json') : null;
   // A `late` turn gets its script only after its first try failed, to show retry (F-TRN-6).
-  const install = async (t) => {
+  const install = async (t, failed = false) => {
+    if (REAL_KERNEL) {
+      writeFileSync(fake, JSON.stringify({ steps: [
+        { do: 'expect-user', contains: t.input },
+        ...(failed ? [{ do: 'result', subtype: 'error_max_turns' }] : [{ do: 'message', text: JSON.stringify(t.answer) }, { do: 'result' }]),
+        { do: 'idle' },
+      ] }));
+      return;
+    }
     const answer = JSON.stringify([{ type: 'text', text: JSON.stringify(t.answer) }]);
     const r = await call(port, 'agent', 'script.install', { profile: fx.profile, subject: t.input, answer, failed: false });
     if (!r || r.ok === undefined) throw new Error('script.install: ' + JSON.stringify(r));
   };
-  for (const t of fx.turns) if (!t.late) await install(t);
-  const allowed = await call(port, 'agent', 'script.allow', { client: 'local/context-editor', profile: fx.profile });
-  if (!allowed || allowed.ok === undefined) throw new Error('script.allow: ' + JSON.stringify(allowed));
+  if (!REAL_KERNEL) {
+    for (const t of fx.turns) if (!t.late) await install(t);
+    const allowed = await call(port, 'agent', 'script.allow', { client: 'local/context-editor', profile: fx.profile });
+    if (!allowed || allowed.ok === undefined) throw new Error('script.allow: ' + JSON.stringify(allowed));
+  }
 
   say('open the page in Chromium');
   browser = await playwright.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -132,6 +180,26 @@ try {
   if (await tab.evaluate(() => navigator.clipboard.readText()) !== 'S410 exact clipboard probe') throw new Error('W-copy: text differed');
   await tab.locator('#copy-probe').evaluate((node) => node.remove());
 
+  let manager;
+  const manage = (fn, args) => manager.evaluate(([name, value]) => window.watane.call(name, value), [fn, args]);
+  async function storeAndAllowProfile() {
+    const agentPage = sv.result.pages.find((p) => p.slug === 'agent');
+    if (!agentPage) throw new Error('the real kernel has no console page');
+    manager = await browser.newPage();
+    await manager.goto(new URL('manager/index.html', agentPage.url).href);
+    await manager.getByRole('button', { name: 'Open' }).click();
+    await manager.locator('.wm-code').waitFor({ timeout: 15000 });
+    const profileSource = readFileSync(join(ROOT, 'profile/logic/src/lib.rs'), 'utf8');
+    const profile = profileSource.match(/const PROFILE: &str = r#"([\s\S]*?)"#;/)?.[1];
+    if (!profile) throw new Error('the companion profile text was not found');
+    ok(await manage('manage.put-profile', { name: fx.profile, profile }), 'store context-editor profile');
+    await until('profile stored', async () => ok(await manage('manage.profiles', { after: null, max: 64 }), 'profile list').some((p) => p.name === fx.profile));
+    ok(await manage('manage.allow', { client: 'local/context-editor', profile: fx.profile }), 'allow context-editor profile');
+    await until('profile pinned', async () => ok(await manage('manage.clients', { after: null, max: 16 }), 'client list')
+      .some((c) => c.identity === 'local/context-editor' && c.allowed.some((a) => a.profile === fx.profile)));
+    await manager.close();
+    manager = null;
+  }
 
   const speak = async (n, line, state = 'translated') => {
     say(`type line ${n}: "${line}"`);
@@ -143,7 +211,13 @@ try {
   const count = (sel) => tab.locator(sel).count();
   const expect = (what, ok) => { if (!ok) throw new Error(what); };
 
-  await speak(1, fx.turns[0].line);
+  if (REAL_KERNEL) {
+    await speak(1, fx.turns[0].line, 'untranslated');
+    await storeAndAllowProfile();
+    await install(fx.turns[0]);
+    await tab.click('.utt[data-seq="1"] .retry');
+    await tab.waitForSelector('.utt[data-seq="1"][data-state="translated"]');
+  } else await speak(1, fx.turns[0].line);
   say('a project, a vision document, a section and a statement land; focus on the statement');
   // F-TRN-1, F-TRN-2: the awaited role answer lands checked changes that cite this line.
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 4);
@@ -152,6 +226,7 @@ try {
   expect('"Vision" outline', (await tab.locator('.doc h3').allTextContents()).includes('Vision'));
   expect('the statement in the outline', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in ten seconds.'));
 
+  if (REAL_KERNEL) await install(fx.turns[1]);
   await speak(2, fx.turns[1].line);
   say('a functional statement lands, related to the vision statement by realises; focus moves');
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 7);
@@ -168,6 +243,7 @@ try {
 
   say('the log shows each line with its changes');
   expect('chips for line 2', await tab.locator('.utt[data-seq="2"] .chip').count() === 8);
+  if (REAL_KERNEL) await install(fx.turns[2]);
   await speak(3, fx.turns[2].line);
   say('the vision statement gets version two and history cites both lines');
   expect('seven cards after revision', await count('.card') === 7);
@@ -188,10 +264,12 @@ try {
   expect('latest vision restored', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in thirty seconds.'));
 
   // J3: switch to another project and back (F-FOC-2, F-FOC-3, F-FOC-4).
+  if (REAL_KERNEL) await install(fx.turns[3]);
   await speak(4, fx.turns[3].line);
   say('a garden project appears and the focus moves to it');
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 9);
   expect('focus on the garden statement only', await count('.card.focus') === 1 && await count('.card.focus[data-id="f9"]') === 1);
+  if (REAL_KERNEL) await install(fx.turns[4]);
   await speak(5, fx.turns[4].line);
   say('the focus returns to the bike project, shown next to the line');
   await tab.waitForFunction(() => document.querySelectorAll('.card.focus[data-id="f1"]').length === 1);
@@ -199,8 +277,10 @@ try {
   expect('the line shows what it is about', (await tab.locator('.utt[data-seq="5"] .about').textContent()).includes('bike sharing'));
 
   // J4: an ambiguous line asks one question; the answer settles it (F-TRN-4, F-TRN-5, F-FRG-5).
+  if (REAL_KERNEL) await install(fx.turns[5]);
   await speak(6, fx.turns[5].line);
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 10);
+  if (REAL_KERNEL) await install(fx.turns[6]);
   await speak(7, fx.turns[6].line, 'asked');
   say('"drop the map thing" shows two proposals and one question, and applies nothing');
   await tab.waitForSelector('.utt.open[data-seq="7"]');
@@ -208,6 +288,7 @@ try {
   expect('two proposals', await count('.utt[data-seq="7"] .proposal') === 2);
   expect('two proposed cards', await count('.card.proposed') === 2 && await count('.card.proposed[data-id="f7"]') === 1 && await count('.card.proposed[data-id="f10"]') === 1);
   expect('nothing retracted yet', await count('.card') === 10);
+  if (REAL_KERNEL) await install(fx.turns[7]);
   await speak(8, fx.turns[7].line);
   say('the answer retracts the parking statement only and settles the question');
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 9);
@@ -221,10 +302,12 @@ try {
   expect('retracted by line 8', gone.includes('Retracted by line 8') && gone.includes('The map shows where bikes can be parked.'));
 
   // J7: a taught label is used by a later line, also after a reload (F-REL-1, F-REL-2, F-REL-3).
+  if (REAL_KERNEL) await install(fx.turns[8]);
   await speak(9, fx.turns[8].line);
   say('the taught label is kept as a fragment');
   await tab.waitForSelector('.card[data-id="f11"]');
   expect('a label card', (await tab.locator('.card[data-id="f11"]').textContent()).includes('blocks'));
+  if (REAL_KERNEL) await install(fx.turns[9]);
   await speak(10, fx.turns[9].line);
   say('a later line draws blocks between two requirements');
   await tab.waitForSelector('.edge[data-label="blocks"]');
@@ -235,6 +318,7 @@ try {
   expect('label card after reload', await count('.card[data-id="f11"]') === 1);
 
   // F-TRN-6, F-TRN-7: a line that fails is marked with its cause and can be retried.
+  if (REAL_KERNEL) await install(fx.turns[10], true);
   await speak(11, fx.turns[10].line, 'untranslated');
   say('the failed line names its cause; Retry translates it once the agent can answer');
   const failed = await tab.locator('.utt[data-seq="11"] .state').textContent();
@@ -245,6 +329,7 @@ try {
   expect('the retried line landed', (await tab.locator('#graph').textContent()).includes('Payments come later.'));
 
   // J6: the saved lens marks the graph and its cut is the exact copied text.
+  if (REAL_KERNEL) await install(fx.turns[11]);
   await speak(12, fx.turns[11].line);
   say('the lens marks stuffed, reachable, blocked and outside fragments');
   await tab.waitForFunction(() => document.querySelector('#lens option[value="l1"]'));
@@ -260,6 +345,7 @@ try {
   expect('garden excluded', !firstCut.includes('garden'));
   await tab.click('#copy');
   await tab.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, firstCut);
+  if (REAL_KERNEL) await install(fx.turns[12]);
   await speak(13, fx.turns[12].line);
   say('constraints first changes this cut only');
   await tab.waitForFunction(() => document.querySelector('#cut-text')?.textContent?.startsWith('## bike sharing > requirement\n\nUnlocking works offline.'));
@@ -274,7 +360,7 @@ try {
   expect('lens and ordering survived reload', await tab.locator('#cut-text').textContent() === movedCut);
 
   if (process.env.J1_SCREENSHOT) await tab.screenshot({ path: process.env.J1_SCREENSHOT, fullPage: true });
-  console.log('J1 PASS');
+  console.log(REAL_KERNEL ? 'J1 REAL KERNEL PASS' : 'J1 PASS');
 } catch (e) {
   console.error(`J1 FAIL at "${step}": ${e.message}`);
   if (lastTab) { try { console.error('alert: ' + await lastTab.locator('#alert').textContent()); console.error('lens options: ' + await lastTab.locator('#lens').innerHTML()); console.error('cards: ' + await lastTab.locator('.card').evaluateAll((xs) => xs.map((x) => [x.dataset.id,x.getAttribute('class')]))); console.error('resolve: ' + JSON.stringify(await lastTab.evaluate(() => watane.call('api.resolve', {lens:'l1'})))); } catch {} }

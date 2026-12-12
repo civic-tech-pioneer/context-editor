@@ -51,3 +51,42 @@ jobs:
           npx playwright install --with-deps chromium
       - name: J1 end to end (slow)
         run: node tests/j1/run.mjs
+
+  real-kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/watane
+          ref: 9a079907875ba54ebc81c80e6dc3d985b6c884e1 # v0.1.5-rc.5, host 0.2.0
+          path: work/watane
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/agentic-harness
+          ref: a114461d5ff806460a30b1d8a09458b0e5565488 # C5 async on main
+          path: work/agentic-harness
+          persist-credentials: false
+      - name: Watane 0.2.0 host, dev and scripted Claude
+        working-directory: work/watane
+        run: |
+          rustup target add wasm32-wasip2
+          rustup target add wasm32-wasip3
+          cargo build --locked -p watane-dev -p watane-host --bins
+          sh dev/scripts/vendor.sh "$HOME/.cache/watane-dev/vendor"
+          echo "$PWD/target/debug" >> "$GITHUB_PATH"
+      - name: Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: J1 to J7 through the real kernel and stored profile
+        env:
+          AGENT_KERNEL_DIR: ${{ github.workspace }}/work/agentic-harness
+          WATANE_FAKE_CLAUDE: ${{ github.workspace }}/work/watane/target/debug/fake-claude
+        run: node tests/j1/real.mjs
