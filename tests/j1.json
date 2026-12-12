@@ -180,7 +180,8 @@
               "utt": 1
             }
           ],
-          "question": null
+          "question": null,
+          "preset": null
         }
       }
     },
