@@ -714,7 +714,7 @@ test('lens picker labels are short and name a mermaid fragment by its kind', asy
   const p = page(async (fn) => ({ ok: fn === 'view' ? snap : [] }));
   await p.changed();
   const labels = p.element('lens').children.map((o) => o.textContent);
-  assert.deepStrictEqual(labels, ['Whole context', 'l1 v2: diagram, Anyone unlocks a bike in… +2']);
+  assert.deepStrictEqual(labels, ['Whole context', 'Lens l1 v2: diagram, Anyone unlocks a bike in… +2', 'Document: Functional']);
 });
 
 // S411 (#14): speaking away the shown lens says so until another lens is shown.
@@ -745,4 +745,32 @@ test('lens status word sits below the kind', async () => {
   assert.ok(y('lens-status') > y('kind'), 'own line');
   const bodyTop = Math.min(...card.children.filter((n) => n.classes.has('body')).map((n) => Number(n.attrs.y)));
   assert.ok(y('lens-status') < bodyTop, 'above the body');
+});
+
+test('F-REL-5 F-PCK-6 chosen preset and policy are visible after reload', async () => {
+  const s = { ...snapshot(false), preset: 'software engineering', lenses: [{ id: 'l1', removed: false,
+    policy: JSON.stringify({ name: 'goal first', slots: [{ slot: 'goal', kinds: ['goal'] }] }),
+    versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] }] };
+  const p = page(async (fn) => fn === 'view' ? { ok: s } : fn === 'resolve' ? { ok: [] } : { ok: '' });
+  await p.changed();
+  assert.match(p.element('preset').textContent, /software engineering/);
+  assert.match(p.element('policy').textContent, /goal first/);
+});
+
+test('F-PCK-10 F-PCK-9 document compiles and copy equals shown text', async () => {
+  const copied = [], requests = [];
+  const s = { ...snapshot(false), preset: null, fragments: [{ id: 'f1', kind: 'functional', body: 'Functional', format: 'text', versions: [{ n: 1, body: 'Functional' }], retracted: false }], lenses: [] };
+  const p = page(async (fn, args) => {
+    requests.push([fn, args]);
+    if (fn === 'view') return { ok: s };
+    if (fn === 'compile') return { ok: '## Functional\n\n## Functional > Map' };
+    throw new Error(fn);
+  }, copied);
+  await p.changed();
+  assert.strictEqual(p.element('lens').value, 'f1');
+  await p.element('compile').listeners.click();
+  await p.element('copy').listeners.click();
+  assert.strictEqual(requests.find(([fn]) => fn === 'compile')[1].lens, 'f1');
+  assert.strictEqual(copied[0], p.element('cut-text').textContent);
+  assert.match(p.element('policy').textContent, /Authored order/);
 });

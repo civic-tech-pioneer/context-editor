@@ -93,3 +93,6 @@ svg { display: block; }
 #cut pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }
 #lens-note { color: var(--dim); font-size: 12px; }
 .vdiff ins { text-decoration: none; }
+
+#preset, #policy { color: var(--dim); font-size: 12px; white-space: nowrap; }
+@media (max-width: 700px) { #lens-bar { flex-wrap: wrap; } #lens { flex-basis: 60%; } }
