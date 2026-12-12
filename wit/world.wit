@@ -1,4 +1,4 @@
-package mods:context-editor@0.1.0;
+package mods:context-editor@0.2.0;
 
 /// The calls of the context editor (design/TECHNICAL.md 2, 3, 7). Only the person's own page may
 /// call them (TECHNICAL 9): an agent or another mod cannot speak in her name or read her context.
@@ -19,25 +19,21 @@ interface api {
   /// The whole picture: the log, the changes, the folded view and the line whose question is open.
   record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, lenses: list<lens>, focus: list<string>, pending: bool, question: option<u64> }
 
-  /// Appends a line to the log and starts its translation, or queues it behind the one that
-  /// runs. Returns its number. Never waits for the agent.
-  submit: func(text: string) -> result<u64, string>;
-  /// Reads the running turn; once it ended, applies its answer and starts the next queued turn.
-  /// Returns whether anything changed. Never waits for the agent.
-  settle: func() -> result<bool, string>;
-  /// Translates an untranslated line again: queues it and starts its turn when none runs.
-  retry: func(seq: u64) -> result<bool, string>;
+  /// Appends a line, awaits one agent turn and applies its checked answer.
+  submit: async func(text: string) -> result<u64, string>;
+  /// Awaits a new agent turn for an untranslated line.
+  retry: async func(seq: u64) -> result<bool, string>;
   /// The whole picture.
-  view: func() -> result<snapshot, string>;
+  view: async func() -> result<snapshot, string>;
   /// The membership of every live fragment under one lens.
-  resolve: func(lens: string) -> result<list<mark>, string>;
+  resolve: async func(lens: string) -> result<list<mark>, string>;
   /// The exact Markdown text to show and copy, compiled from the current view.
-  compile: func(lens: string) -> result<string, string>;
+  compile: async func(lens: string) -> result<string, string>;
 }
 
 world context-editor-mod {
-  import watane:host/state@0.1.0;
-  import watane:host/caller@0.1.0;
-  import mods:agent/sessions@0.1.0;
+  import watane:host/state@0.2.0;
+  import watane:host/caller@0.2.0;
+  import mods:agent/sessions@0.2.0;
   export api;
 }

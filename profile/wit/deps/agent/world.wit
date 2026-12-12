@@ -1,4 +1,4 @@
-package mods:agent@0.1.0;
+package mods:agent@0.2.0;
 
 // Vendored from the agent kernel's world.wit (agentic-harness kernel/wasm/wit): only `offers`,
 // the one interface this mod exports.
