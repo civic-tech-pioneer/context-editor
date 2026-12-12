@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "call": "api.recover",
+      "returns": { "ok": false }
+    },
+    {
+      "call": "api.view",
+      "returns": {
+        "ok": {
+          "log": [],
+          "changes": [],
+          "fragments": [],
+          "relations": [],
+          "lenses": [],
+          "focus": [],
+          "pending": false,
+          "question": null
+        }
+      }
+    }
+  ]
+}

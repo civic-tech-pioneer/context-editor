@@ -246,7 +246,6 @@ mod tests {
         assert_eq!(picked, vec!["f1", "bikes"]);
     }
 
-
 }
 
 /// J1 on the mock harness (S407-5): the inputs this module composes for J1 are the subjects the

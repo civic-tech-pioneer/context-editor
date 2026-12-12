@@ -29,7 +29,7 @@
           "fragments": [],
           "log": [
             {
-              "cause": "the agent failed: refused",
+              "cause": "The agent stopped before it could finish. Try again.",
               "changes": [],
               "seq": 1,
               "state": "untranslated",

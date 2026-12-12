@@ -23,6 +23,8 @@ interface api {
   submit: async func(text: string) -> result<u64, string>;
   /// Awaits a new agent turn for an untranslated line.
   retry: async func(seq: u64) -> result<bool, string>;
+  /// On a new page, mark abandoned pending calls as stopped so the line can be retried.
+  recover: async func() -> result<bool, string>;
   /// The whole picture.
   view: async func() -> result<snapshot, string>;
   /// The membership of every live fragment under one lens.

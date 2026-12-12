@@ -29,7 +29,7 @@
           "fragments": [],
           "log": [
             {
-              "cause": "the agent is unavailable: backend: no account",
+              "cause": "The agent is unavailable right now. Try again.",
               "changes": [],
               "seq": 1,
               "state": "untranslated",

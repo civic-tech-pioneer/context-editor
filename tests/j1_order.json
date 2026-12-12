@@ -37,7 +37,7 @@
               "seq": 1,
               "text": "New project: bike sharing. Vision: anyone unlocks a bike in ten seconds.",
               "state": "untranslated",
-              "cause": "the agent is unavailable: backend: scripted outage",
+              "cause": "The agent is unavailable right now. Try again.",
               "changes": [],
               "touched": [],
               "answered-by": null
@@ -46,7 +46,7 @@
               "seq": 2,
               "text": "Functionally, the app shows nearby bikes on a map.",
               "state": "untranslated",
-              "cause": "the agent is unavailable: backend: scripted outage",
+              "cause": "The agent is unavailable right now. Try again.",
               "changes": [],
               "touched": [],
               "answered-by": null

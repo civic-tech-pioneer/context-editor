@@ -29,7 +29,7 @@
           "fragments": [],
           "log": [
             {
-              "cause": "no agent allowed: profile: not pinned",
+              "cause": "This editor needs an allowed agent profile. Open the agent console to allow one.",
               "changes": [],
               "seq": 1,
               "state": "untranslated",

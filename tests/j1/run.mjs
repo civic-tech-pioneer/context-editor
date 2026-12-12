@@ -117,7 +117,7 @@ try {
     if (!mt.ok) throw new Error('mock contract test: ' + JSON.stringify(mt.errors));
   }
 
-  say('serve the context editor with mods:agent linked to the mock');
+  say('serve the context editor with mods:agent linked to the ' + (REAL_KERNEL ? 'real kernel' : 'mock'));
   cpSync(ROOT, mod, { recursive: true, filter: (p) => !/\/(target|\.git|node_modules|profile|factory|design|\.github|\.claude)(\/|$)|logic\.wasm$/.test(p.slice(ROOT.length)) });
   if (REAL_KERNEL) {
     cpSync(join(agent, 'wit/deps'), join(mod, 'wit/deps'), { recursive: true });
@@ -136,10 +136,11 @@ try {
   say(REAL_KERNEL ? 'prepare the real kernel profile and scripted Claude' : 'script the mock: one answer per exact input');
   const fake = REAL_KERNEL ? join(dirname(sv.result.home), 'claude', 'fake-claude.json') : null;
   // A `late` turn gets its script only after its first try failed, to show retry (F-TRN-6).
-  const install = async (t, failed = false) => {
+  const install = async (t, failed = false, holdMs = 0) => {
     if (REAL_KERNEL) {
       writeFileSync(fake, JSON.stringify({ steps: [
         { do: 'expect-user', contains: t.input },
+        ...(holdMs ? [{ do: 'sleep', ms: holdMs }] : []),
         ...(failed ? [{ do: 'result', subtype: 'error_max_turns' }] : [{ do: 'message', text: JSON.stringify(t.answer) }, { do: 'result' }]),
         { do: 'idle' },
       ] }));
@@ -201,10 +202,16 @@ try {
     manager = null;
   }
 
-  const speak = async (n, line, state = 'translated') => {
+  const speak = async (n, line, state = 'translated', held = false) => {
     say(`type line ${n}: "${line}"`);
     await tab.fill('#say', line);
-    await tab.press('#say', 'Enter');
+    const pressed = tab.press('#say', 'Enter');
+    if (held) {
+      await tab.waitForSelector(`.utt[data-seq="${n}"][data-state="pending"]`);
+      expect(`line ${n} says translating while its turn is held`,
+        (await tab.locator(`.utt[data-seq="${n}"] .state`).textContent()).includes('translating'));
+    }
+    await pressed;
     await tab.waitForSelector(`.utt[data-seq="${n}"]`);
     await tab.waitForSelector(`.utt[data-seq="${n}"][data-state="${state}"]`);
   };
@@ -226,8 +233,8 @@ try {
   expect('"Vision" outline', (await tab.locator('.doc h3').allTextContents()).includes('Vision'));
   expect('the statement in the outline', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in ten seconds.'));
 
-  if (REAL_KERNEL) await install(fx.turns[1]);
-  await speak(2, fx.turns[1].line);
+  if (REAL_KERNEL) await install(fx.turns[1], false, 5000);
+  await speak(2, fx.turns[1].line, 'translated', REAL_KERNEL);
   say('a functional statement lands, related to the vision statement by realises; focus moves');
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 7);
   expect('new cards marked', await count('.card.new') > 0);
@@ -323,8 +330,15 @@ try {
   say('the failed line names its cause; Retry translates it once the agent can answer');
   const failed = await tab.locator('.utt[data-seq="11"] .state').textContent();
   expect('a cause, got ' + failed, failed.startsWith('untranslated: ') && failed.length > 'untranslated: '.length);
-  await install(fx.turns[10]);
-  await tab.click('.utt[data-seq="11"] .retry');
+  await install(fx.turns[10], false, REAL_KERNEL ? 5000 : 0);
+  const clickedRetry = tab.click('.utt[data-seq="11"] .retry');
+  if (REAL_KERNEL) {
+    await tab.waitForSelector('.utt[data-seq="11"][data-state="pending"]');
+    expect('retry says translating while its turn is held',
+      (await tab.locator('.utt[data-seq="11"] .state').textContent()).includes('translating'));
+    expect('held retry has no active Retry button', await count('.utt[data-seq="11"] .retry') === 0);
+  }
+  await clickedRetry;
   await tab.waitForSelector('.utt[data-seq="11"][data-state="translated"]');
   expect('the retried line landed', (await tab.locator('#graph').textContent()).includes('Payments come later.'));
 
@@ -358,6 +372,23 @@ try {
   await tab.click('#compile');
   await tab.waitForSelector('#cut:not([hidden])');
   expect('lens and ordering survived reload', await tab.locator('#cut-text').textContent() === movedCut);
+
+  if (REAL_KERNEL) {
+    say('a dropped real-kernel turn recovers as untranslated and can be retried');
+    const dropped = { input: 'Keep one more note.', answer: { ops: [], confidence: 0.9, touched: [] } };
+    await install(dropped, false, 10000);
+    await tab.fill('#say', dropped.input);
+    const pressed = tab.press('#say', 'Enter').catch(() => {});
+    await tab.waitForSelector('.utt[data-seq="14"][data-state="pending"]');
+    await tab.reload({ waitUntil: 'domcontentloaded' });
+    await pressed;
+    await tab.waitForSelector('.utt[data-seq="14"][data-state="untranslated"]');
+    const cause = await tab.locator('.utt[data-seq="14"] .state').textContent();
+    expect('dropped turn cause speaks to the person', cause.includes('stopped') && cause.includes('Try again'));
+    await install(dropped);
+    await tab.click('.utt[data-seq="14"] .retry');
+    await tab.waitForSelector('.utt[data-seq="14"][data-state="translated"]');
+  }
 
   if (process.env.J1_SCREENSHOT) await tab.screenshot({ path: process.env.J1_SCREENSHOT, fullPage: true });
   console.log(REAL_KERNEL ? 'J1 REAL KERNEL PASS' : 'J1 PASS');

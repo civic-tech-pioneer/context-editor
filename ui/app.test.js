@@ -41,7 +41,7 @@ function page(calls, clipboard = []) {
     },
   };
   const watane = {
-    call: (fn, args) => calls(fn.replace(/^api\./, ''), args),
+    call: (fn, args) => fn === 'api.recover' ? Promise.resolve({ ok: null }) : calls(fn.replace(/^api\./, ''), args),
     on: (f) => { onMessage = f; },
   };
   const ctx = { document, watane, CE, navigator: { clipboard: { writeText: async (s) => clipboard.push(s) } }, setTimeout: (f) => { timers.push(f); return timers.length; }, Date, Map, Set, String };
@@ -79,6 +79,24 @@ test('regress_S465_awaited_line_shows_translating_without_changed', async () => 
   assert.match(shown, /first[\s\S]*translating/, 'the awaited line is not on the page: ' + JSON.stringify(shown));
 });
 
+test('F-TRN-7 retry shows translating and hides Retry until its call returns', async () => {
+  let finish;
+  const held = new Promise((resolve) => { finish = resolve; });
+  const row = { seq: 1, text: 'first', state: 'untranslated', cause: 'Try again.', changes: [], touched: [] };
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: [row] } };
+    if (fn === 'retry') return { ok: await held };
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('log').children[0].children.find((n) => n.classes.has('retry')).listeners.click();
+  const shown = p.element('log').children[0];
+  assert.strictEqual(shown.attrs['data-state'], 'pending');
+  assert.match(shown.children.map((n) => n.textContent).join(' '), /translating/);
+  assert.ok(!shown.children.some((n) => n.classes.has('retry')));
+  finish(true);
+});
+
 test('F-TRN-6 a failed awaited submit keeps its message after the next view succeeds', async () => {
   let views = 0;
   const p = page(async (fn) => {
@@ -92,6 +110,7 @@ test('F-TRN-6 a failed awaited submit keeps its message after the next view succ
   await new Promise((r) => setImmediate(r));
   assert.strictEqual(views, 2);
   assert.match(p.alert(), /submit broke/);
+  assert.strictEqual(p.element('say').value, 'a line');
 });
 
 test('F-TRN-3 F-TRN-7 F-VIEW-3 two quick lines await in order while replay and view respond', async () => {

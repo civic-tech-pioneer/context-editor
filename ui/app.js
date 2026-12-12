@@ -9,6 +9,7 @@
   let selectedLens = null, lensPicked = false, lensMarks = new Map(), cutText = null, cutLens = null;
   let lensNote = ''; // why the shown lens went away, until another lens is shown
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
+  let firstRead = true;
 
   function el(tag, attrs, text, ns) {
     const e = ns ? document.createElementNS(NS, tag) : document.createElement(tag);
@@ -41,6 +42,9 @@
 
   async function read() {
     try {
+      // A new page owns no in-flight calls from its predecessor. Recover their
+      // committed pending rows before showing the log.
+      if (firstRead) { await api('recover'); firstRead = false; }
       const next = await api('view');
       if (snap) mark(CE.diff(snap, next));
       const previousLenses = snap && new Set((snap.lenses || []).map((l) => l.id));
@@ -83,10 +87,11 @@
         clearAlert(item.fn);
       } catch (e) {
         fail(item.fn, e);
-        if (item.fn === 'submit') $('say').value = item.args.text;
+        if (item.fn === 'submit' && !$('say').value) $('say').value = item.args.text;
       }
       turns.shift();
       await read();
+      render();
     }
     turning = false;
   }
@@ -97,15 +102,17 @@
     const ol = $('log');
     ol.replaceChildren();
     for (const u of snap.log) {
+      const working = turns.some((item) => item.fn === 'retry' && item.args.seq === u.seq);
+      const stateName = working ? 'pending' : u.state;
       const ask = u.state === 'asked' ? CE.asking(snap, u.seq) : null;
       const answered = u['answered-by'] != null;
-      const li = el('li', { class: 'utt' + (ask && !answered && replayAt === null ? ' open' : '') + (replayAt !== null && u.seq > replayAt ? ' future' : ''), 'data-seq': u.seq, 'data-state': u.state, tabindex: 0 });
+      const li = el('li', { class: 'utt' + (ask && !answered && replayAt === null ? ' open' : '') + (replayAt !== null && u.seq > replayAt ? ' future' : ''), 'data-seq': u.seq, 'data-state': stateName, tabindex: 0 });
       li.appendChild(el('div', { class: 'text' }, u.text));
-      let state = u.state;
-      if (u.state === 'pending') state = 'translating…';
+      let state = stateName;
+      if (stateName === 'pending') state = 'translating…';
       else if (u.cause) state = u.state + ': ' + u.cause;
       li.appendChild(el('div', { class: 'state' }, state));
-      if (u.state === 'untranslated') {
+      if (stateName === 'untranslated') {
         const retry = el('button', { type: 'button', class: 'retry' }, 'Retry');
         retry.addEventListener('click', () => doRetry(u.seq));
         li.appendChild(retry);
@@ -148,11 +155,13 @@
       li.addEventListener('blur', clearTouches);
       ol.appendChild(li);
     }
-    for (const item of turns.slice(1)) {
+    for (const [index, item] of turns.entries()) {
       if (item.fn !== 'submit') continue;
-      const li = el('li', { class: 'utt queued' });
+      if (snap.log.some((u) => u.text === item.args.text && u.state === 'pending')) continue;
+      const seq = snap.log.length + turns.slice(0, index + 1).filter((turn) => turn.fn === 'submit').length;
+      const li = el('li', { class: 'utt' + (index ? ' queued' : ''), 'data-seq': seq, 'data-state': index ? 'queued' : 'pending' });
       li.appendChild(el('div', { class: 'text' }, item.args.text));
-      li.appendChild(el('div', { class: 'state' }, 'waiting to translate…'));
+      li.appendChild(el('div', { class: 'state' }, index ? 'waiting to translate…' : 'translating…'));
       ol.appendChild(li);
     }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
@@ -160,6 +169,7 @@
 
   async function doRetry(seq) {
     turns.push({ fn: 'retry', args: { seq } });
+    render();
     return runTurns();
   }
 
