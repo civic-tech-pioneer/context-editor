@@ -670,7 +670,7 @@ test('F-TRN-7 r2_lens_change_during_resolve_keeps_the_awaited_turn_live', async 
 });
 
 // S411 (#7 P2.1): the review's stricter hover test.
-test('hover marks the relation edge, its endpoints and the exact version', async () => {
+test('F-FRG-6 hover marks the relation edge, its endpoints and the exact version', async () => {
   const p = page(async (fn) => ({ ok: fn === 'view' ? replayViews[3] : null }));
   await p.changed();
   const card = (id) => p.nodes('[data-id]').find((n) => n.dataset.id === id && n.classes.has('card'));

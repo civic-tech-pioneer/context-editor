@@ -215,6 +215,7 @@ mod tests {
 
     #[test]
     fn ac1_chosen_preset_explains_realises_direction() {
+        // F-PCK-4: compile puts the realised fragment first, so the agent needs this direction.
         let mut view = Snapshot::default();
         view.preset = Some("software engineering".into());
         let p = prompt(&view, &[], None, 1, "A functional requirement");
