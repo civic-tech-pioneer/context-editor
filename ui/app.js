@@ -2,8 +2,10 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
-  const MARK_MS = 2000, SETTLE_MS = 1000;
-  let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null, settleTimer = null;
+  const MARK_MS = 2000;
+  let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null;
+  const turns = [];
+  let turning = false;
   let selectedLens = null, lensPicked = false, lensMarks = new Map(), cutText = null, cutLens = null;
   let lensNote = ''; // why the shown lens went away, until another lens is shown
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
@@ -57,7 +59,7 @@
         const lens = selectedLens;
         try {
           const resolved = await api('resolve', { lens });
-          // A later pick owns the marks and the cut; this read still renders and settles.
+          // A later pick owns the marks and the cut; this read still renders.
           if (lens === selectedLens) lensMarks = new Map(resolved.map((m) => [m.id, m.status]));
           if (lens === selectedLens && cutLens === lens) {
             const text = await api('compile', { lens });
@@ -67,18 +69,26 @@
       } else lensMarks = new Map();
       clearAlert('view');
       render();
-      schedule();
     } catch (e) { fail('view', e); }
   }
 
-  // settle about once a second while an utterance is pending, never otherwise
-  function schedule() {
-    if (!snap || !snap.pending || settleTimer) return;
-    settleTimer = setTimeout(async () => {
-      settleTimer = null;
-      try { await api('settle'); clearAlert('settle'); } catch (e) { fail('settle', e); }
-      read();
-    }, SETTLE_MS);
+  // One awaited call at a time: the next prompt sees the previous turn's applied changes.
+  async function runTurns() {
+    if (turning) return;
+    turning = true;
+    while (turns.length) {
+      const item = turns[0];
+      try {
+        await api(item.fn, item.args);
+        clearAlert(item.fn);
+      } catch (e) {
+        fail(item.fn, e);
+        if (item.fn === 'submit') $('say').value = item.args.text;
+      }
+      turns.shift();
+      await read();
+    }
+    turning = false;
   }
 
   function shown() { return replayAt === null ? snap : CE.replay(snap, replayAt); }
@@ -138,12 +148,19 @@
       li.addEventListener('blur', clearTouches);
       ol.appendChild(li);
     }
+    for (const item of turns.slice(1)) {
+      if (item.fn !== 'submit') continue;
+      const li = el('li', { class: 'utt queued' });
+      li.appendChild(el('div', { class: 'text' }, item.args.text));
+      li.appendChild(el('div', { class: 'state' }, 'waiting to translate…'));
+      ol.appendChild(li);
+    }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
   }
 
   async function doRetry(seq) {
-    try { await api('retry', { seq }); clearAlert('retry'); } catch (e) { fail('retry', e); return; }
-    await read();
+    turns.push({ fn: 'retry', args: { seq } });
+    return runTurns();
   }
 
   function paintTouched() {
@@ -313,9 +330,10 @@
     if (!text.trim()) return;
     replayAt = null; render();
     field.value = '';
-    try { await api('submit', { text }); clearAlert(); } catch (e) { fail('submit', e); field.value = text; return; }
-    await read();
-    schedule();
+    clearAlert();
+    turns.push({ fn: 'submit', args: { text } });
+    render();
+    runTurns();
   });
 
   $('replay').addEventListener('input', (ev) => {

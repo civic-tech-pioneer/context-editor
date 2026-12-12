@@ -58,18 +58,55 @@ function page(calls, clipboard = []) {
 
 const snapshot = (pending) => ({ log: [], changes: [], fragments: [], relations: [], focus: [], pending });
 
-test('a failed settle keeps its message after the next view succeeds', async () => {
+test('F-TRN-6 a failed awaited submit keeps its message after the next view succeeds', async () => {
   let views = 0;
   const p = page(async (fn) => {
-    if (fn === 'view') return { ok: snapshot(views++ === 0 ? 1 : 0) };
-    if (fn === 'settle') return { err: 'settle broke' };
+    if (fn === 'view') { views++; return { ok: snapshot(false) }; }
+    if (fn === 'submit') return { err: 'submit broke' };
     throw new Error('unexpected call ' + fn);
   });
   await p.changed();
-  assert.strictEqual(p.alert(), '');
-  await p.runTimers();
+  p.element('say').value = 'a line';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
   assert.strictEqual(views, 2);
-  assert.match(p.alert(), /settle broke/);
+  assert.match(p.alert(), /submit broke/);
+});
+
+test('F-TRN-3 F-VIEW-3 two quick lines await in order while replay and view respond', async () => {
+  let finishFirst, enteredSecond = false, views = 0;
+  const first = new Promise((resolve) => { finishFirst = resolve; });
+  const calls = [];
+  const initial = snapshot(false);
+  const pending = { ...snapshot(true), log: [{ seq: 1, text: 'first', state: 'pending', changes: [], touched: [] }] };
+  const applied = { ...snapshot(false), log: [{ seq: 1, text: 'first', state: 'translated', changes: [], touched: [] }] };
+  const p = page(async (fn, args) => {
+    if (fn === 'view') { views++; return { ok: views === 1 ? initial : views === 2 ? pending : applied }; }
+    if (fn === 'submit') {
+      calls.push(args.text);
+      if (args.text === 'first') return { ok: await first };
+      enteredSecond = true; return { ok: 2 };
+    }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  p.element('say').value = 'second';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  assert.deepStrictEqual(calls, ['first']);
+  assert.match(p.element('log').children.at(-1).textContent + p.element('log').children.at(-1).children.map((n) => n.textContent).join(' '), /second/);
+  await p.changed();
+  assert.match(p.element('log').children[0].children.map((n) => n.textContent).join(' '), /translating/);
+  p.element('replay').value = '0'; p.element('replay').listeners.input({ target: p.element('replay') });
+  assert.strictEqual(p.element('replay-label').textContent, 'Before the first utterance');
+  assert.strictEqual(enteredSecond, false);
+  await p.runTimers(); // visual mark timers never poll the agent.
+  assert.deepStrictEqual(calls, ['first']);
+  finishFirst(1);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(calls, ['first', 'second']);
 });
 
 test('ac1_ac2_lens_marks_and_copy_uses_the_shown_string', async () => {
@@ -293,23 +330,28 @@ test('ac5_chip_opens_panel_of_retracted_fragment', async () => {
 });
 
 
-// S411 (#12): a lens pick while `resolve` is in flight keeps settling a pending line.
-test('r2_lens_change_during_resolve_keeps_settling_a_pending_line', async () => {
-  let answer, settles = 0;
+// S411 (#12): a lens pick while `resolve` is in flight keeps the awaited turn live.
+test('F-TRN-7 r2_lens_change_during_resolve_keeps_the_awaited_turn_live', async () => {
+  let answer, finishTurn, turns = 0;
   const waiting = new Promise((resolve) => { answer = resolve; });
+  const turn = new Promise((resolve) => { finishTurn = resolve; });
   const lenses = ['l1', 'l2'].map((id) => ({ id, removed: false, versions: [{ n: 1, stuffed: [], follow: [], blocked: [] }] }));
   const p = page(async (fn, args) => {
     if (fn === 'view') return { ok: { ...snapshot(1), lenses } };
     if (fn === 'resolve') return { ok: args.lens === 'l2' ? await waiting : [] };
-    if (fn === 'settle') { settles++; return { ok: null }; }
+    if (fn === 'submit') { turns++; return { ok: await turn }; }
     throw new Error(fn);
   });
   await p.changed();
+  p.element('say').value = 'a line';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
   const picker = p.element('lens'); picker.value = 'l1';
   await picker.listeners.change({ target: picker });
   answer([]); await new Promise((r) => setImmediate(r));
-  await p.runTimers();
-  assert.strictEqual(settles, 1);
+  assert.strictEqual(turns, 1);
+  finishTurn(1);
+  await new Promise((r) => setImmediate(r));
+  assert.ok(!p.alert());
 });
 
 // S411 (#7 P2.1): the review's stricter hover test.
