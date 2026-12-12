@@ -774,3 +774,13 @@ test('F-PCK-10 F-PCK-9 document compiles and copy equals shown text', async () =
   assert.strictEqual(copied[0], p.element('cut-text').textContent);
   assert.match(p.element('policy').textContent, /Authored order/);
 });
+
+const docFrag = (id, kind, body) => ({ id, kind, format: 'text', body, versions: [{ n: 1, body, change: 1, utt: 1 }], retracted: false });
+test('F-PCK-10 the picker offers only document kinds as documents', async () => {
+  const s = { ...snapshot(false), preset: null, lenses: [], fragments: [docFrag('f1', 'project', 'bikes'), docFrag('f2', 'note', 'Loose idea')],
+    relations: [{ id: 'r1', from: 'f2', to: 'f1', label: 'part-of', change: 2, utt: 1 }] };
+  const p = page(async (fn) => { if (fn === 'view') return { ok: s }; throw new Error(fn); });
+  await p.changed();
+  assert.deepStrictEqual(p.element('lens').children.map((o) => o.textContent), ['Whole context']);
+  assert.strictEqual(p.element('lens').value, '');
+});
