@@ -237,7 +237,7 @@ impl Fold {
                     l.removed = removed;
                 } else {
                     self.index.lenses.push(id.clone());
-                    self.lenses.insert(id.clone(), Lens { id: id.clone(), versions: vec![version], removed, ordering: vec![] });
+                    self.lenses.insert(id.clone(), Lens { id: id.clone(), versions: vec![version], removed, policy: None, ordering: vec![] });
                 }
                 (None, None)
             }
@@ -245,9 +245,18 @@ impl Fold {
                 if let Some(l) = self.lenses.get_mut(ordering) {
                     l.ordering.retain(|m| &m.entry != entry);
                     l.ordering.push(OrderMove { entry: entry.clone(), after: after.clone() });
+                } else {
+                    let order = self.index.document_order.entry(ordering.clone()).or_default();
+                    order.retain(|m| &m.entry != entry);
+                    order.push(OrderMove { entry: entry.clone(), after: after.clone() });
                 }
                 (None, None)
             }
+            Op::Policy { lens, policy } => {
+                if let Some(l) = self.lenses.get_mut(lens) { l.policy = policy.clone(); }
+                (None, None)
+            }
+            Op::Preset { name } => { self.index.preset = name.clone(); (None, None) }
             Op::Ask { .. } => (None, None),
         }
     }
@@ -511,6 +520,26 @@ fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fol
                 Op::Focus { ids: real }
             }
             Op::Ask { .. } => return Err(at("an answer that asks holds no other op".into())),
+            Op::Preset { name } => {
+                if name.as_deref().is_some_and(|n| n != "software engineering") {
+                    return Err(at("unknown preset".into()));
+                }
+                Op::Preset { name: name.clone() }
+            }
+            Op::Policy { lens, policy } => {
+                let real = names.get(lens).cloned().unwrap_or_else(|| lens.clone());
+                if !work.lenses.get(&real).is_some_and(|l| !l.removed) { return Err(at(format!("no lens `{lens}`"))); }
+                if let Some(p) = policy {
+                    name_ok("policy name", &p.name).map_err(at)?;
+                    if p.slots.is_empty() || p.slots.len() > MAX_OPS { return Err(at("policy needs 1..MAX_OPS slots".into())); }
+                    for slot in &p.slots {
+                        name_ok("slot", &slot.slot).map_err(at)?;
+                        if slot.kinds.is_empty() || slot.kinds.len() > MAX_OPS { return Err(at("slot needs kinds".into())); }
+                        for kind in &slot.kinds { name_ok("kind", kind).map_err(at)?; }
+                    }
+                }
+                Op::Policy { lens: real, policy: policy.clone() }
+            }
             Op::Lens { id, stuffed, follow, blocked } => {
                 let real = names.get(id).cloned().unwrap_or_else(|| id.clone());
                 if !work.lenses.contains_key(&real) {
@@ -535,11 +564,22 @@ fn check_ops(ops: &[Op], fold: &Fold, head: &Head) -> Result<(Vec<Op>, Head, Fol
             }
             Op::Move { ordering, entry, after } => {
                 let ordering = names.get(ordering).cloned().unwrap_or_else(|| ordering.clone());
-                let lens = work.lenses.get(&ordering).filter(|l| !l.removed).ok_or_else(|| at(format!("no lens `{ordering}`")))?;
+                if !work.lenses.get(&ordering).is_some_and(|l| !l.removed) && !work.fragments.get(&ordering).is_some_and(|f| !f.retracted && crate::lens::is_document(&f.kind)) {
+                    return Err(at(format!("no lens or document `{ordering}`")));
+                }
                 let entry = frag(entry, &names, &work).map_err(at)?;
                 let after = after.as_ref().map(|id| frag(id, &names, &work)).transpose().map_err(at)?;
-                if !crate::lens::members(&work, lens).contains(&entry) { return Err(at(format!("entry `{entry}` outside lens"))); }
-                if after.as_ref().is_some_and(|id| id == &entry || !crate::lens::members(&work, lens).contains(id)) { return Err(at("after is outside lens or is entry".into())); }
+                if let Some(lens) = work.lenses.get(&ordering).filter(|l| !l.removed) {
+                    let members = crate::lens::members(&work, lens);
+                    if !members.contains(&entry) { return Err(at(format!("entry `{entry}` outside lens"))); }
+                    if after.as_ref().is_some_and(|id| id == &entry || !members.contains(id)) { return Err(at("after is outside lens or is entry".into())); }
+                } else if work.fragments.get(&ordering).is_some_and(|f| !f.retracted && crate::lens::is_document(&f.kind)) {
+                    let members = crate::lens::document_members(&work, &ordering);
+                    if entry == ordering || !members.contains(&entry) { return Err(at(format!("entry `{entry}` outside document"))); }
+                    if after.as_ref().is_some_and(|id| id == &entry || !members.contains(id) || crate::lens::parent(&work,id) != crate::lens::parent(&work,&entry)) {
+                        return Err(at("after is outside the same section".into()));
+                    }
+                } else { return Err(at(format!("no lens or document `{ordering}`"))); }
                 Op::Move { ordering, entry, after }
             }
         };
@@ -575,7 +615,7 @@ pub fn apply(utt: u64, answer: &str) -> Result<usize, String> {
         let change = Change { seq: head.change, cause: Cause { utt }, op };
         let unrelated = matches!(&change.op, Op::Unrelate { .. });
         let (f, r) = fold.apply(&change);
-        match &change.op { Op::Lens { id, .. } => { lenses.insert(id.clone()); }, Op::Move { ordering, .. } => { lenses.insert(ordering.clone()); }, _ => {} }
+        match &change.op { Op::Lens { id, .. } => { lenses.insert(id.clone()); }, Op::Move { ordering, .. } => { if fold.lenses.contains_key(ordering) { lenses.insert(ordering.clone()); } }, Op::Policy { lens, .. } => { lenses.insert(lens.clone()); }, _ => {} }
         write(&format!("c/{}", change.seq), &change);
         frags.extend(f);
         if let Some(r) = r {
@@ -643,12 +683,51 @@ pub fn snapshot() -> Snapshot {
         fold.index.relations.iter().filter_map(|id| fold.relations.get(id).cloned()).collect();
     let lenses = fold.index.lenses.iter().filter_map(|id| fold.lenses.get(id).cloned()).collect();
     let focus = fold.index.focus.clone();
-    Snapshot { log, changes, fragments, relations, lenses, focus, pending, question: head.ask }
+    Snapshot { log, changes, fragments, relations, lenses, preset: fold.index.preset, focus, pending, question: head.ask }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // F-PCK-6: a spoken policy is checked, stored on its lens, and survives a reload.
+    #[test]
+    fn ac2_policy_choice_is_checked_and_persisted() {
+        fresh();
+        append("Make a cut and order it", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@a","kind":"goal","body":"Goal"},{"op":"lens","id":"@l","stuffed":["@a"],"follow":[],"blocked":[]},{"op":"policy","lens":"@l","policy":{"name":"goal first","slots":[{"slot":"goals","kinds":["goal"]}]}}],"confidence":0.9}"#).unwrap();
+        let fold = load_fold();
+        assert_eq!(fold.lenses["l1"].policy.as_ref().unwrap().name, "goal first");
+        append("Bad policy", 2).unwrap();
+        let err = apply(2, r#"{"ops":[{"op":"policy","lens":"l1","policy":{"name":"empty","slots":[]}}],"confidence":0.9}"#).unwrap_err();
+        assert!(err.contains("slots"));
+        assert_eq!(load_fold().lenses["l1"].policy.as_ref().unwrap().name, "goal first");
+    }
+
+    // F-PCK-10: authored moves must stay inside the document and its section.
+    #[test]
+    fn ac1_document_moves_are_checked_and_persisted() {
+        fresh();
+        append("Make a document", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"create","id":"@d","kind":"functional","body":"Functional"},{"op":"create","id":"@s","kind":"section","body":"Map"},{"op":"relate","id":"@r1","from":"@s","to":"@d","label":"part-of"},{"op":"create","id":"@a","kind":"statement","body":"First"},{"op":"relate","id":"@r2","from":"@a","to":"@s","label":"part-of"},{"op":"create","id":"@b","kind":"statement","body":"Second"},{"op":"relate","id":"@r3","from":"@b","to":"@s","label":"part-of"}],"confidence":0.9}"#).unwrap();
+        append("Second first", 2).unwrap();
+        apply(2, r#"{"ops":[{"op":"move","ordering":"f1","entry":"f4"}],"confidence":0.9}"#).unwrap();
+        assert!(crate::lens::compile_document(&load_fold(), "f1").find("Second").unwrap() < crate::lens::compile_document(&load_fold(), "f1").find("First").unwrap());
+        append("Outside", 3).unwrap();
+        assert!(apply(3, r#"{"ops":[{"op":"move","ordering":"f1","entry":"f1"}],"confidence":0.9}"#).is_err());
+    }
+
+    // F-REL-5, F-REL-6: preset is a cited choice and survives a new fold read.
+    #[test]
+    fn ac1_preset_choice_persists_and_can_be_cleared() {
+        fresh();
+        append("Use software engineering", 1).unwrap();
+        apply(1, r#"{"ops":[{"op":"preset","name":"software engineering"}],"confidence":0.9}"#).unwrap();
+        assert_eq!(snapshot().preset.as_deref(), Some("software engineering"));
+        append("No preset", 2).unwrap();
+        apply(2, r#"{"ops":[{"op":"preset","name":null}],"confidence":0.9}"#).unwrap();
+        assert_eq!(snapshot().preset, None);
+    }
 
     #[test]
     #[allow(non_snake_case)]

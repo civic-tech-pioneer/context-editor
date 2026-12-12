@@ -86,6 +86,13 @@ pub enum Op {
         question: String,
         proposals: Vec<serde_json::Value>,
     },
+    Preset {
+        name: Option<String>,
+    },
+    Policy {
+        lens: String,
+        policy: Option<Policy>,
+    },
     Lens {
         id: String,
         stuffed: Vec<String>,
@@ -111,6 +118,8 @@ impl Op {
             Op::Move { .. } => "move",
             Op::Ask { .. } => "ask",
             Op::Lens { .. } => "lens",
+            Op::Preset { .. } => "preset",
+            Op::Policy { .. } => "policy",
         }
     }
 }
@@ -153,6 +162,14 @@ pub struct Relation {
     pub utt: u64,
 }
 
+/// A named priority order for kinds in a cut (TECHNICAL 6).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Policy { pub name: String, pub slots: Vec<PolicySlot> }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicySlot { pub slot: String, pub kinds: Vec<String> }
+
 /// A saved lens changes through cited utterances, with a separate ordering for its cut.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LensVersion {
@@ -169,6 +186,8 @@ pub struct Lens {
     pub id: String,
     pub versions: Vec<LensVersion>,
     pub removed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<Policy>,
     #[serde(default)]
     pub ordering: Vec<OrderMove>,
 }
@@ -193,6 +212,10 @@ pub struct Index {
     pub focus: Vec<String>,
     #[serde(default)]
     pub lenses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub document_order: std::collections::BTreeMap<String, Vec<OrderMove>>,
 }
 
 /// The counters and open question, under `head`.
@@ -221,6 +244,7 @@ pub struct Snapshot {
     pub fragments: Vec<Fragment>,
     pub relations: Vec<Relation>,
     pub lenses: Vec<Lens>,
+    pub preset: Option<String>,
     pub focus: Vec<String>,
     pub pending: bool,
     /// The utterance whose question is open, if any.

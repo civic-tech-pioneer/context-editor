@@ -58,7 +58,8 @@
           "lenses": [],
           "focus": [],
           "pending": false,
-          "question": null
+          "question": null,
+          "preset": null
         }
       }
     }

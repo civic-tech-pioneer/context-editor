@@ -40,7 +40,8 @@
           ],
           "pending": false,
           "relations": [],
-          "question": null
+          "question": null,
+          "preset": null
         }
       }
     }

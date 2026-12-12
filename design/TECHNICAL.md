@@ -64,6 +64,8 @@ Op =
   | move     { ordering, entry, after?: entry }
   | ask      { question, proposals: [Op] }
   | lens     { id, stuffed: [id], follow: [label], blocked: [id | label] }
+  | policy   { lens: id, policy: {name, slots: [{slot, kinds: [kind]}]} | null }
+  | preset   { name: "software engineering" | null }
 ```
 
 - The op set is closed. Kinds and labels are free strings (VB2).
@@ -103,9 +105,9 @@ State keys (S407: the view is split, so no value holds the whole context):
 | `c/<seq>` | one change |
 | `f/<id>` | one fragment: kind, format, its versions (body, change, utterance), retracted |
 | `r/<id>` | one relation: from, to, label, the change and utterance that made it |
-| `view` | the index of the fold: its fragment and relation ids, the focus, the last change folded (`seq`) |
+| `view` | the index of the fold: its fragment and relation ids, the focus, chosen preset (`null` until chosen), document orderings, the last change folded (`seq`) |
 | `head` | the last utterance, change, fragment and relation numbers; the utterance whose question is open (`ask`) |
-| `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering |
+| `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering and optional named policy |
 
 Like fragment versions, cited versions accumulate in each `l/<id>` value; enough lens edits
 could eventually reach the 4 MiB per-value limit.
@@ -118,7 +120,7 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    fragments whose text shares words with the utterance, the last five
    utterances, the open question if any, the labels and kinds in use, the
    taught labels and kinds (always, also in a narrowed view), and the
-   preset. Under 300 fragments the whole view is sent instead (assumed).
+   chosen preset (or none). The person chooses it by speaking a `preset` op; only the software engineering preset is built in, and `null` clears it. Kinds and labels remain free with either choice. Under 300 fragments the whole view is sent instead (assumed).
    No embeddings.
 2. Ask: one awaited `role-turn` call per utterance, with the gathered context
    and the utterance as data, and an instruction to answer with one JSON
@@ -203,9 +205,7 @@ Resolution of a lens against the view:
 
 A `lens` op with a new temporary id creates a lens. Reusing its store id changes it; three empty
 lists remove it with a cited version. An empty new lens is invalid. The store assigns `l<n>` ids
-and keeps each lens under its own key; the view index holds only the ids. A `move` names a live lens
-as its ordering and a member fragment as its entry. Its `after` id must also be a member; absent
-`after` places the entry first. Each lens has its own ordering. A removed lens cannot be changed.
+and keeps each lens under its own key; the view index holds only the ids. A `policy` op names a live lens and gives a nonempty named list of slots, or null to clear it. The policy lives on the lens and its change cites the utterance. A `move` names a live lens or a live document as its ordering and a member fragment as its entry. For a lens, `after` must be a member; absent `after` places the entry first. For a document, the entry is a descendant and `after` must be a sibling in the same section; absent `after` places it first among siblings. Each lens and document has its own ordering. A removed lens cannot be changed.
 
 1. blocked fragments = the listed fragments; a blocked label is never
    followed.
@@ -233,10 +233,7 @@ Order is a property of an ordering, never of a fragment.
   first slot that lists its kind; the rest go last.
 - **Cut**: `{lens, policy?, ordering}`. A cut refers to fragments; it does
   not copy them.
-- **Document**: a cut with no policy and an authored ordering, whose lens
-  stuffs the document fragment and follows part-of towards it, so it holds
-  every section and statement under it (F-PCK-10). A fragment that becomes
-  part of the document is placed last in its section until moved.
+- **Document**: a cut with no policy and an authored ordering. Compiling a live document id traverses `part-of` down from it, including every live section and statement under it (F-PCK-10), without following other labels or bringing in siblings outside it. The document and descendants render in pre-order, with siblings in their creation order and saved `move` changes applied among siblings. A fragment that becomes part of the document is last in its section until moved. Its moves are stored in the `view` index, apart from lens orderings.
 
 Compile order, in this sequence:
 
@@ -263,7 +260,7 @@ by one blank line. No ids, versions or utterances appear (F-PCK-2, F-PCK-3).
 The page's copy action copies the same string the page shows (F-PCK-9).
 W-copy is proved in the Linux served preview with a clipboard grant; the
 packaged Mac app has not been checked.
-The page calls `api.resolve(lens)` for its membership marks and `api.compile(lens)` for the
+The page calls `api.resolve(lens)` for lens membership marks and `api.compile(lens-or-document-id)` for the
 Markdown string. Both read the current view and a live lens; neither accepts rendered text
 from an agent. The page puts that exact string in a text node and passes it unchanged to
 `navigator.clipboard.writeText` from a Copy button click (W-copy proved in the served app).
@@ -281,7 +278,7 @@ Three panes and a bar:
   its history with differences and utterances.
 - Cut: any cut as an outline in its ordering; a document is the cut shown
   by default.
-- Bar: the replay control, the lens picker, Compile and Copy.
+- Bar: the replay control, a cut picker that offers lenses and documents, the chosen preset and cut policy, Compile and Copy.
 
 The page calls the logic through `/call` and learns of new changes through
 `/events` (`host/TECHNICAL.md` 8.4). Library choices for the graph are the

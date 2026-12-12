@@ -2,7 +2,9 @@
   "steps": [
     {
       "call": "api.recover",
-      "returns": { "ok": false }
+      "returns": {
+        "ok": false
+      }
     },
     {
       "call": "api.view",
@@ -15,7 +17,8 @@
           "lenses": [],
           "focus": [],
           "pending": false,
-          "question": null
+          "question": null,
+          "preset": null
         }
       }
     }

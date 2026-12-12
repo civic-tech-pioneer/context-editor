@@ -85,8 +85,13 @@ impl Guest for Mod {
     async fn compile(lens: String) -> Result<String, String> {
         guard(&caller())?;
         let fold = store::load_fold();
-        let chosen = fold.lenses.get(&lens).filter(|l| !l.removed).ok_or("no_lens: lens is missing or removed")?;
-        Ok(lens::compile(&fold, chosen))
+        if let Some(chosen) = fold.lenses.get(&lens).filter(|l| !l.removed) {
+            return Ok(lens::compile(&fold, chosen));
+        }
+        if fold.fragments.get(&lens).is_some_and(|f| !f.retracted && lens::is_document(&f.kind)) {
+            return Ok(lens::compile_document(&fold, &lens));
+        }
+        Err("no_lens: lens is missing or removed".into())
     }
 }
 
@@ -200,10 +205,11 @@ fn to_wit(s: model::Snapshot) -> wit::Snapshot {
             })
             .collect(),
         lenses: s.lenses.into_iter().map(|l| wit::Lens {
-            id: l.id, versions: l.versions.into_iter().map(|v| wit::LensVersion {
+            id: l.id, policy: l.policy.and_then(|p| serde_json::to_string(&p).ok()), versions: l.versions.into_iter().map(|v| wit::LensVersion {
                 n: v.n, stuffed: v.stuffed, follow: v.follow, blocked: v.blocked, change: v.change, utt: v.utt,
             }).collect(), removed: l.removed,
         }).collect(),
+        preset: s.preset,
         focus: s.focus,
         pending: s.pending,
         question: s.question,

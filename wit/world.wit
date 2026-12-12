@@ -14,10 +14,10 @@ interface api {
   record fragment { id: string, kind: string, format: string, body: string, versions: list<version>, retracted: bool }
   record relation { id: string, %from: string, to: string, label: string, change: u64, utt: u64 }
   record lens-version { n: u32, stuffed: list<string>, follow: list<string>, blocked: list<string>, change: u64, utt: u64 }
-  record lens { id: string, versions: list<lens-version>, removed: bool }
+  record lens { id: string, versions: list<lens-version>, removed: bool, policy: option<string> }
   record mark { id: string, status: string }
   /// The whole picture: the log, the changes, the folded view and the line whose question is open.
-  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, lenses: list<lens>, focus: list<string>, pending: bool, question: option<u64> }
+  record snapshot { log: list<utterance>, changes: list<change>, fragments: list<fragment>, relations: list<relation>, lenses: list<lens>, preset: option<string>, focus: list<string>, pending: bool, question: option<u64> }
 
   /// Appends a line, awaits one agent turn and applies its checked answer.
   submit: async func(text: string) -> result<u64, string>;
