@@ -186,6 +186,31 @@ test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
   finish(1);
 });
 
+test('F-TRN-7 queued twin remains visible on the first render after handoff', async () => {
+  let finishFirst, finishSecond, started = 0;
+  const first = new Promise((resolve) => { finishFirst = resolve; });
+  const second = new Promise((resolve) => { finishSecond = resolve; });
+  const p = page(async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: started ? [{seq:1,text:'yes',state:'translated',changes:[],touched:[]}] : [] } };
+    if (fn === 'submit') { started++; return { ok: await (started === 1 ? first : second) }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  const log = p.element('log'), frames = [];
+  const replace = log.replaceChildren.bind(log);
+  log.replaceChildren = (...args) => { frames.push(log.children.map((li) => Number(li.attrs['data-seq']))); replace(...args); };
+  for (let i = 0; i < 2; i++) {
+    p.element('say').value = 'yes';
+    await p.element('speak').listeners.submit({ preventDefault() {} });
+  }
+  const from = frames.length;
+  finishFirst(1);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(started, 2);
+  assert.ok(frames.slice(from).every((ids) => ids.includes(2)), JSON.stringify(frames.slice(from)));
+  finishSecond(2);
+});
+
 test('P2.5 a queued twin is restored if its own submit was never stored', async () => {
   let finish, submitted = 0, firstDone = false;
   const held = new Promise((resolve) => { finish = resolve; });
