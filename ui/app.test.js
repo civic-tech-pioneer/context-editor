@@ -784,3 +784,19 @@ test('F-PCK-10 the picker offers only document kinds as documents', async () => 
   assert.deepStrictEqual(p.element('lens').children.map((o) => o.textContent), ['Whole context']);
   assert.strictEqual(p.element('lens').value, '');
 });
+
+test('F-PCK-10 a picked document stays picked after a new line without resolve', async () => {
+  const doc = docFrag('f1','document','Notes');
+  const initial = { ...snapshot(false), fragments:[doc], lenses:[] };
+  const next = { ...initial, log:[{seq:1,text:'Add a note',state:'translated',changes:[],touched:[]}] };
+  let views = 0, resolves = 0;
+  const p = page(async (fn) => {
+    if (fn === 'view') return {ok: views++ ? next : initial};
+    if (fn === 'resolve') { resolves++; throw Error('document sent to resolve'); }
+    throw Error(fn);
+  });
+  await p.changed();
+  await p.changed();
+  assert.strictEqual(p.element('lens').value,'f1');
+  assert.strictEqual(resolves,0);
+});

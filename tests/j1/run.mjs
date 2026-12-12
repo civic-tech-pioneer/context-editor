@@ -228,7 +228,8 @@ try {
   say('a project, a vision document, a section and a statement land; focus on the statement');
   // F-TRN-1, F-TRN-2: the awaited role answer lands checked changes that cite this line.
   await tab.waitForFunction(() => document.querySelectorAll('.card').length === 4);
-  expect('first turn changes cite line 1', await tab.locator('.utt[data-seq="1"] .chip').count() === 8);
+  expect('first turn changes cite line 1', await tab.locator('.utt[data-seq="1"] .chip').count() === 9);
+  expect('J1 chose the software engineering preset', (await tab.locator('#preset').textContent()).includes('software engineering'));
   expect('focus on f4', await count('.card.focus[data-id="f4"]') === 1);
   expect('"Vision" outline', (await tab.locator('.doc h3').allTextContents()).includes('Vision'));
   expect('the statement in the outline', (await tab.locator('#docs').textContent()).includes('Anyone unlocks a bike in ten seconds.'));

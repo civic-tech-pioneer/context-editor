@@ -1,0 +1,43 @@
+{
+  "fakes": {
+    "mods:agent/sessions": {
+      "profiles": [],
+      "role-turn": {
+        "ok": {
+          "session": "s1",
+          "turn": 1,
+          "answer": "{\"ops\": [{\"op\": \"create\", \"id\": \"@p\", \"kind\": \"project\", \"body\": \"Bikes\"}, {\"op\": \"create\", \"id\": \"@d\", \"kind\": \"functional\", \"body\": \"Functional\"}, {\"op\": \"relate\", \"id\": \"@r1\", \"from\": \"@d\", \"to\": \"@p\", \"label\": \"part-of\"}, {\"op\": \"create\", \"id\": \"@s\", \"kind\": \"section\", \"body\": \"Map\"}, {\"op\": \"relate\", \"id\": \"@r2\", \"from\": \"@s\", \"to\": \"@d\", \"label\": \"part-of\"}, {\"op\": \"create\", \"id\": \"@a\", \"kind\": \"statement\", \"body\": \"First.\"}, {\"op\": \"relate\", \"id\": \"@r3\", \"from\": \"@a\", \"to\": \"@s\", \"label\": \"part-of\"}], \"confidence\": 0.9}"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "call": "api.submit",
+      "args": {
+        "text": "Bikes, Functional, Map, First."
+      },
+      "returns": {
+        "ok": 1
+      }
+    },
+    {
+      "call": "api.compile",
+      "args": {
+        "lens": "f2"
+      },
+      "returns": {
+        "ok": "## Bikes > Functional\n\n## Bikes > Functional > Map\n\n## Bikes > Functional > Map > statement\n\nFirst."
+      }
+    },
+    {
+      "call": "api.compile",
+      "args": {
+        "lens": "f4"
+      },
+      "returns": {
+        "err": "no_lens: lens is missing or removed"
+      }
+    }
+  ]
+}

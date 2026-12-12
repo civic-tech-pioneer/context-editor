@@ -69,11 +69,11 @@ test('ac2_chips_one_per_change', () => {
   const s = j1();
   const c2 = CE.chips(s, s.log[1]);
   assert.deepStrictEqual(c2.map((c) => c.text), ['create functional', 'relate part-of', 'create section', 'relate part-of', 'create statement', 'relate part-of', 'relate realises', 'focus']);
-  const c = CE.chips(s, { changes: [15, 16] });
+  const c = CE.chips(s, { changes: [16, 17] });
   assert.deepStrictEqual(c.map((x) => x.text), ['relate realises', 'focus']);
   assert.deepStrictEqual(c[0].touched, ['r7', 'f7', 'f4']);
   assert.deepStrictEqual(c[1].touched, ['f7']);
-  assert.deepStrictEqual(CE.chips(s, { changes: [6] })[0], { seq: 6, text: 'create statement', touched: ['f4'] });
+  assert.deepStrictEqual(CE.chips(s, { changes: [7] })[0], { seq: 7, text: 'create statement', touched: ['f4'] });
 });
 
 test('ac3_page_fold_matches_store_after_each_utterance', () => {
@@ -158,4 +158,34 @@ test('F-PCK-10 outline follows document authored moves and appends new parts', (
   s.changes.push(op(21, 4, { op: 'move', ordering: 'f2', entry: 'f20', after: null }));
   const children = CE.outline(s)[0].children[0].children.map((c) => c.body);
   assert.deepStrictEqual(children, ['New', 'Anyone unlocks a bike in ten seconds.']);
+});
+
+
+test('F-PCK-10 a later part-of relation appends the part in the outline', () => {
+  const s = { fragments: [frag('p','project','Bikes',1,1),frag('d','document','Notes',1,2),frag('s','section','Section',1,3),frag('old','statement','Old',1,4),frag('first','statement','First',1,5)],
+    relations: [rel('r1','d','p','part-of',6,1),rel('r2','s','d','part-of',7,1),rel('r3','first','s','part-of',8,1),rel('r4','old','s','part-of',9,1)], changes: [] };
+  assert.deepStrictEqual(CE.outline(s)[0].children[0].children.map((c) => c.body), ['First','Old']);
+});
+
+test('F-PCK-10 outline moves after a sibling and ignores lens moves', () => {
+  const s = j1();
+  s.fragments.push(frag('f20','statement','New',3,19));
+  s.relations.push(rel('r20','f20','f3','part-of',20,3));
+  s.changes.push(op(21,4,{op:'move',ordering:'f2',entry:'f4',after:'f20'}));
+  s.changes.push(op(22,4,{op:'move',ordering:'l1',entry:'f4',after:null}));
+  assert.deepStrictEqual(CE.outline(s)[0].children[0].children.map((c) => c.id), ['f20','f4']);
+});
+
+
+test('P1.3 outline uses last document move and starts when after is no longer a sibling', () => {
+  const s = { fragments:[frag('d','document','Notes',1,1),frag('a','statement','A',1,2),frag('b','statement','B',1,3),frag('gone','statement','Gone',1,4)],
+    relations:[rel('r1','a','d','part-of',5,1),rel('r2','b','d','part-of',6,1)],
+    changes:[op(7,2,{op:'move',ordering:'d',entry:'b',after:null}),op(8,3,{op:'move',ordering:'d',entry:'b',after:'gone'})] };
+  assert.deepStrictEqual(CE.outline(s)[0].children.map((c)=>c.id),['b','a']);
+});
+
+
+test('P1.6 choice chips name the preset and cut policy', () => {
+  const s = {changes:[op(1,1,{op:'preset',name:'software engineering'}),op(2,1,{op:'policy',lens:'l1',policy:{name:'goals first',slots:[]}})]};
+  assert.deepStrictEqual(CE.chips(s,{changes:[1,2]}).map((c)=>c.text),['preset software engineering','policy l1: goals first']);
 });

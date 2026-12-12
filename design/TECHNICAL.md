@@ -120,7 +120,12 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    fragments whose text shares words with the utterance, the last five
    utterances, the open question if any, the labels and kinds in use, the
    taught labels and kinds (always, also in a narrowed view), and the
-   chosen preset (or none). The person chooses it by speaking a `preset` op; only the software engineering preset is built in, and `null` clears it. Kinds and labels remain free with either choice. Under 300 fragments the whole view is sent instead (assumed).
+   chosen preset (or none). A fresh context starts with no preset. In J1,
+   the person explicitly chooses software engineering in the first line. The
+   person chooses it by speaking a `preset` op; only the software engineering
+   preset is built in, and `null` clears it. Kinds and labels remain free
+   with either choice. Under 300 fragments the whole view is sent instead
+   (assumed).
    No embeddings.
 2. Ask: one awaited `role-turn` call per utterance, with the gathered context
    and the utterance as data, and an instruction to answer with one JSON
@@ -230,18 +235,19 @@ Order is a property of an ordering, never of a fragment.
   local to the lens, so a fragment can occupy different positions in two cuts.
 - **Policy**: `{name, slots: [{slot, kinds: [kind]}]}`, for example goal,
   background, constraints, specification, task. A fragment falls into the
-  first slot that lists its kind; the rest go last.
+  first slot that lists its kind; the rest go last. A policy has at most
+  16 slots and each slot at most 16 kinds.
 - **Cut**: `{lens, policy?, ordering}`. A cut refers to fragments; it does
   not copy them.
-- **Document**: a cut with no policy and an authored ordering. Compiling a live document id traverses `part-of` down from it, including every live section and statement under it (F-PCK-10), without following other labels or bringing in siblings outside it. The document and descendants render in pre-order, with siblings in their creation order and saved `move` changes applied among siblings. A fragment that becomes part of the document is last in its section until moved. Its moves are stored in the `view` index, apart from lens orderings.
+- **Document**: a cut with no policy and an authored ordering. Compiling a live document id traverses `part-of` down from it, including every live section and statement under it (F-PCK-10), without following other labels or bringing in siblings outside it. The document and descendants render in pre-order, with siblings in the order of their live `part-of` relations and saved `move` changes applied among siblings. A fragment that becomes part of the document is last in its section until moved. Its moves are stored in the `view` index, apart from lens orderings.
 
 Compile order, in this sequence:
 
 1. Slots of the policy, if any (F-PCK-6).
 2. Within a slot: a topological sort on dependency labels, the depended-on
-   first (F-PCK-4). The software engineering preset names part-of (the
-   container first) and realises (the realised first) as dependency labels;
-   a cycle keeps its members in step 3's order.
+   first (F-PCK-4). The dependency labels are part-of (container first)
+   and realises (realised first), with or without a chosen preset. A cycle
+   keeps its members in step 3's order.
 3. Ties: fragments of one document together, in that document's ordering
    (F-PCK-5); then by first creation. Kinds `vision`, `functional`,
    `technical` and `document` count as documents for grouping.
@@ -254,14 +260,15 @@ body is its title, is the heading alone, its title in place of the kind
 (`## bikes > Functional > Map`), so the title appears once. Ancestor names have whitespace
 collapsed; retracted ancestors are skipped while traversal continues through them. A blocked or
 outside ancestor still names the path: only its title appears, none of its other text and none of
-its other parts (S411, #16). A
-`mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
+its other parts (S411, #16). When a document part has another `part-of`
+parent, its heading path may name that parent (S470 R1.3, the S410 P2.2
+precedent). A `mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
 by one blank line. No ids, versions or utterances appear (F-PCK-2, F-PCK-3).
 The page's copy action copies the same string the page shows (F-PCK-9).
 W-copy is proved in the Linux served preview with a clipboard grant; the
 packaged Mac app has not been checked.
 The page calls `api.resolve(lens)` for lens membership marks and `api.compile(lens-or-document-id)` for the
-Markdown string. Both read the current view and a live lens; neither accepts rendered text
+Markdown string. Both read the current view and a live lens or document; neither accepts rendered text
 from an agent. The page puts that exact string in a text node and passes it unchanged to
 `navigator.clipboard.writeText` from a Copy button click (W-copy proved in the served app).
 
@@ -332,6 +339,7 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   finds an `unrelate`'s relation by scanning the earlier changes for each chip (S408 R2.1, R2.2;
   accepted 2026-12-06, #7).
 - Not protected: recovery reads every line's status on page load, so a very long log also slows recovery (S465 R2.2).
+- Not protected: document membership and compilation scan fragments and relations per node, so many moves in a large context can be slow (S470 R1.2).
 
 ## 10. Decisions
 
