@@ -331,9 +331,9 @@
 
   // A lens in a few words: its first two stuffed fragments by a short name, then how many more.
   const NAME_CHARS = 24;
-  function lensLabel(stuffed) {
+  function lensLabel(stuffed, view) {
     const name = (id) => {
-      const f = snap.fragments.find((x) => x.id === id);
+      const f = view.fragments.find((x) => x.id === id);
       if (!f) return id;
       if (f.format === 'mermaid') return f.kind;
       const line = (f.body.split('\n').find((x) => x.trim()) || '').split(/\s+/).filter(Boolean).join(' ');
@@ -350,17 +350,18 @@
     renderLog(); renderGraph(); renderDocs(); renderPanel(); paintTouched();
     const picker = $('lens');
     picker.replaceChildren(el('option', { value: '' }, 'Whole context'));
-    for (const l of (snap.lenses || []).filter((l) => !l.removed)) {
+    for (const l of (view.lenses || []).filter((l) => !l.removed)) {
       const v = l.versions[l.versions.length - 1];
-      picker.appendChild(el('option', { value: l.id }, 'Lens ' + l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed)));
+      picker.appendChild(el('option', { value: l.id }, 'Lens ' + l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed, view)));
     }
-    for (const d of CE.outline(snap)) picker.appendChild(el('option', { value: d.id }, 'Document: ' + d.body));
-    picker.value = selectedLens || '';
+    for (const d of CE.outline(view)) picker.appendChild(el('option', { value: d.id }, 'Document: ' + d.body));
+    const visibleSelection = picker.children.some((option) => option.value === selectedLens) ? selectedLens : null;
+    picker.value = visibleSelection || '';
     $('preset').textContent = 'Preset: ' + (view.preset || 'none');
-    const chosen = (view.lenses || []).find((l) => l.id === selectedLens && !l.removed);
+    const chosen = (view.lenses || []).find((l) => l.id === visibleSelection && !l.removed);
     let policy = null;
     try { policy = chosen && chosen.policy ? (typeof chosen.policy === 'string' ? JSON.parse(chosen.policy) : chosen.policy) : null; } catch {}
-    $('policy').textContent = 'Policy: ' + (policy?.name || 'none');
+    $('policy').textContent = visibleSelection ? 'Policy: ' + (policy?.name || 'none') : '';
     $('lens-note').textContent = lensNote;
     $('compile').disabled = !selectedLens || replayAt !== null;
     const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
