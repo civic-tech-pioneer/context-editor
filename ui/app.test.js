@@ -81,6 +81,27 @@ test('regress_S465_trapped_turn_in_this_tab_is_recovered_with_retry', async () =
   assert.doesNotMatch(p.alert(), /wasm trap|state write/i);
 });
 
+test('adv_S516_trap_after_midturn_changed_skips_recovery', async () => {
+  let recovered = false, submitted = false, trap;
+  const held = new Promise((_, reject) => { trap = reject; });
+  const row = () => ({ seq: 1, text: 'first', state: recovered ? 'untranslated' : 'pending', cause: recovered ? 'This translation stopped before it could finish. Try again.' : null, changes: [], touched: [] });
+  const calls = async (fn) => {
+    if (fn === 'view') return { ok: { ...snapshot(false), log: submitted ? [row()] : [] } };
+    if (fn === 'recover') { if (submitted) recovered = true; return { ok: submitted }; }
+    if (fn === 'submit') { submitted = true; return held; }
+    throw new Error(fn);
+  };
+  calls.recover = true;
+  const p = page(calls);
+  await p.changed();
+  p.element('say').value = 'first';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  await p.changed();
+  trap(new Error('wasm trap: state write'));
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(p.element('log').children[0].attrs['data-state'], 'untranslated');
+});
+
 test('F-TRN-6 a trapped retry recovers in the same page', async () => {
   let running = false, recovered = false;
   const row = () => ({ seq: 1, text: 'first', state: running && !recovered ? 'pending' : 'untranslated',
@@ -852,6 +873,28 @@ test('F-VIEW-4 replay picker offers only lenses and documents live at that posit
   replay(2); assert.deepStrictEqual(options(), ['', 'l1', 'f1']);
   replay(4); assert.deepStrictEqual(options(), ['', 'f1', 'f2']);
   replay(5); assert.deepStrictEqual(options(), ['', 'l2', 'f1', 'f2']);
+});
+
+test('F-VIEW-4 a lens picked during replay that is gone now does not enable compile in the present', async () => {
+  const changes = [
+    { op: 'create', id: 'f1', kind: 'functional', body: 'Early', format: 'text' },
+    { op: 'lens', id: 'l1', stuffed: ['f1'], follow: [], blocked: [] },
+    { op: 'lens', id: 'l1', stuffed: [], follow: [], blocked: [] },
+  ].map((op, i) => ({ seq: i + 1, utt: i + 1, op: JSON.stringify(op) }));
+  const s = { ...snapshot(false), changes, log: changes.map((c) => ({ seq: c.seq, text: 'line', state: 'translated', changes: [c.seq] })),
+    fragments: [docFrag('f1', 'functional', 'Early')],
+    lenses: [{ id: 'l1', removed: true, versions: [
+      { n: 1, stuffed: ['f1'], follow: [], blocked: [], utt: 2 },
+      { n: 2, stuffed: [], follow: [], blocked: [], utt: 3 }] }] };
+  const p = page(async (fn) => fn === 'view' ? { ok: s } : { ok: [] });
+  await p.changed();
+  const replay = (n) => { p.element('replay').value = String(n); p.element('replay').listeners.input({ target: p.element('replay') }); };
+  replay(2);
+  p.element('lens').value = 'l1';
+  await p.element('lens').listeners.change({ target: p.element('lens') });
+  replay(3);
+  assert.strictEqual(p.element('lens').value, '');
+  assert.strictEqual(p.element('compile').disabled, true);
 });
 
 test('F-PCK-6 Whole context has no policy label', async () => {
