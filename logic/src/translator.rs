@@ -234,6 +234,22 @@ mod tests {
     }
 
     #[test]
+    fn prompt_size_stays_bounded_as_log_history_grows() {
+        let mut view = Snapshot::default();
+        view.fragments.push(frag("f1", "statement", "Current focus"));
+        view.focus = vec!["f1".into()];
+        for seq in 1..=1000 {
+            view.log.push(LogRow {
+                utterance: Utterance { seq, at: seq, text: "A previous line of context.".repeat(4) },
+                status: Status { utt: seq, state: "translated".into(), ..Status::default() },
+                changes: vec![],
+            });
+        }
+        let prompt = prompt(&view, &[], None, 1001, "A new line");
+        assert!(prompt.len() < 10_000, "prompt grew with the full log: {} bytes", prompt.len());
+    }
+
+    #[test]
     fn f_lns_4_no_lens_agent_can_read_every_fragment_version_relation_and_utterance() {
         let mut view = Snapshot::default();
         for n in 1..=WHOLE_VIEW + 1 {
