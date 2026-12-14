@@ -6,6 +6,7 @@
   let snap = null, replayAt = null, marks = new Map(), touched = null, openId = null;
   const turns = [];
   let turning = false;
+  let turnRead = null;
   let selectedLens = null, lensPicked = false, lensMarks = new Map(), cutText = null, cutLens = null;
   let lensNote = ''; // why the shown lens went away, until another lens is shown
   let alertFrom = null; // the call whose failure the alert shows; its next success or a new submit clears it
@@ -101,6 +102,7 @@
     turning = true;
     while (turns.length) {
       const item = turns[0];
+      turnRead = null;
       // A queued submit starts after its predecessors; count stored lines then.
       item.before = snap?.log.length || 0;
       item.started = true;
@@ -115,7 +117,8 @@
         failedSubmit = item.fn === 'submit';
       }
       turns.shift();
-      await read();
+      if (turnRead) await turnRead;
+      else await read();
       if (failedSubmit && !$('say').value && !snap?.log.some((u) => u.seq > item.before && u.text === item.args.text)) {
         $('say').value = item.args.text;
       }
@@ -191,7 +194,7 @@
       const seq = nextSeq++;
       const li = el('li', { class: 'utt' + (index ? ' queued' : ''), 'data-seq': seq, 'data-state': index ? 'queued' : 'pending' });
       li.appendChild(el('div', { class: 'text' }, item.args.text));
-      li.appendChild(el('div', { class: 'state' }, index ? 'waiting to translate…' : 'translating…'));
+      li.appendChild(el('div', { class: 'state' }, index ? 'queued, translating…' : 'translating…'));
       ol.appendChild(li);
     }
     ol.lastElementChild && ol.lastElementChild.scrollIntoView({ block: 'nearest' });
@@ -416,5 +419,8 @@
     catch (e) { fail('copy', e); }
   });
 
-  watane.on((message) => { if (message.type === 'changed') read(); });
+  watane.on((message) => { if (message.type === 'changed') {
+    const reading = read();
+    if (turning) turnRead = reading;
+  } });
 })();

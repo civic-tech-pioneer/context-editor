@@ -180,10 +180,30 @@ test('regress_S465_queued_twin_line_stays_visible_with_its_seq', async () => {
   await p.element('speak').listeners.submit({ preventDefault() {} });
   assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
     [[1, 'pending'], [2, 'queued']], 'the queued twin is visible on its first render');
+  assert.match(p.element('log').children[1].children.map((n) => n.textContent).join(' '), /translating/,
+    'F-TRN-7: the queued twin says translating on its first render');
   await p.changed();
   assert.deepStrictEqual(p.element('log').children.map((li) => [Number(li.attrs['data-seq']), li.attrs['data-state']]),
     [[1, 'pending'], [2, 'queued']]);
   finish(1);
+});
+
+test('F-VIEW-3 one completed turn reads api.view once when changed announces it', async () => {
+  let views = 0;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const p = page(async (fn) => {
+    if (fn === 'view') { views++; return { ok: snapshot(false) }; }
+    if (fn === 'submit') { await held; return { ok: 1 }; }
+    throw new Error(fn);
+  });
+  await p.changed();
+  p.element('say').value = 'one';
+  await p.element('speak').listeners.submit({ preventDefault() {} });
+  release();
+  await p.changed();
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(views, 2, 'initial read plus one read for the completed turn');
 });
 
 test('F-TRN-7 queued twin remains visible on the first render after handoff', async () => {
