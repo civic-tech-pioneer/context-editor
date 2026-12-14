@@ -2,9 +2,8 @@
 
 How the context editor does what `FUNCTIONAL.md` says, as a watane mod.
 Paths such as `spec/…` and `host/…` are watane's; `agentic-harness/…` is the
-agent layer's repository in this collection. Status: incubating. The design
-comes from one design conversation (`NOTE-prototype-2026-12-06.md`, a
-record); the build team owns it from here and may change it, recording why.
+agent layer's repository in this collection. The build team owns the design
+and may change it, recording why. Origin: `NOTE-prototype-2026-12-06.md`.
 
 ## 1. Constraints
 
@@ -13,7 +12,7 @@ Realises: –, motivated by the watane mod model (`spec/TECHNICAL.md` 3, 4).
 - A watane 0.2.0 mod: a logic part (an async Wasm component built from Rust)
   and a page. An awaited call can commit its pending state before it asks the
   agent; a later view call sees that state.
-- Per call: bounded memory and fuel, no threads. A call must not fold a large log from scratch
+- Per call: bounded memory, no threads. A call must not fold a large log from scratch
   on every request; it keeps the folded view in state (section 3).
 - The mod's own storage is `watane:host/state` (key to bytes).
 - Agent turns run on Claude or Codex through the agent layer's awaited
@@ -78,25 +77,24 @@ Op =
   separate record under its own key, which the store overwrites. It also
   holds the existing fragments the answer said the line is about
   (`touched`, F-FOC-4), for an `asked` utterance the utterance that
-  answered its question (`answered`), and the retries so far (`tries`)
-  (S409).
+  answered its question (`answered`), and the retries so far (`tries`).
 - An `ask` change applies nothing: it holds the question and its proposals,
   each checked against the view as if applied in order and kept as the agent
-  wrote them (existing ids, temporary names). The fold skips it (S409).
+  wrote them (existing ids, temporary names). The fold skips it.
 - Taught vocabulary (F-REL-3) is no new record: a label or kind the person
   teaches is a fragment of kind `label` or `kind` whose body is
   `<name>: <how to use it>`, made by an ordinary `create` that cites the
   teaching utterance; it shows, versions and retracts like any fragment, and
-  every later turn carries the live ones (section 4) (S409).
+  every later turn carries the live ones (section 4).
 - Ids are made by the store, never by the agent: `f<n>` for fragments and
-  `r<n>` for relations, numbered in order (S407: sequential, so the same
+  `r<n>` for relations, numbered in order (sequential, so the same
   context and line give the same prompt, which scripted tests and replay
   rely on). In an answer, the `id` of a `create` or `relate` is a temporary
   name that starts with `@` (`@goal`), used at most once; later ops of the
   same answer may refer to it, and the store maps it to the id it makes
   (section 4).
 
-State keys (S407: the view is split, so no value holds the whole context):
+State keys (the view is split, so no value holds the whole context):
 
 | Key | Holds |
 |---|---|
@@ -133,7 +131,7 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    `touched` names existing fragments the utterance concerns (F-FOC-4); the
    store keeps it in the utterance's status, and when the answer neither
    creates a fragment nor moves the focus, it moves the focus to the live
-   touched fragments if they are not the focus already (F-FOC-3, S409).
+   touched fragments if they are not the focus already (F-FOC-3).
 3. Validate (the store): the answer parses; every op is of the closed set;
    every referenced id exists or is a temporary name created in the same
    answer; no op touches a retracted fragment except to read it. Any
@@ -145,13 +143,13 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    them as proposals. An answer with an `ask` holds no other op (one
    question per utterance), and an ask proposes at least one change; an
    answer below 0.7 without one becomes the ask "Did I read this right?"
-   over its ops, or "the agent was unsure" when it has none (S409).
+   over its ops, or "the agent was unsure" when it has none.
 5. The next utterance's turn receives the open question and its proposals,
    and its answer may contain them, changed or not, or none of them
    (F-TRN-5). The next answer the store applies closes the question, even
    one with no ops: the asking utterance records it as `answered`, and its
    changes cite the answering utterance, never the asking one. A failed
-   answer leaves the question open; a new ask replaces it (S409).
+   answer leaves the question open; a new ask replaces it.
 
 A translation in progress is an utterance in state `pending` (F-TRN-7).
 `submit` appends the line and commits this state, then awaits one
@@ -178,11 +176,11 @@ Known limits: two tabs can race within one turn and one host state conflict may
 trap; opening a second tab can also supersede the first tab's pending turn.
 The attempt number prevents both answers applying. A line queued only
 in the page can be lost on reload before its submit begins.
-R4.1: A line submitted while this page's recovery is in flight may finish
+A line submitted while this page's recovery is in flight may finish
 untranslated with Retry, on first load or after a failed recovery re-arms it.
-R4.2: A transport error that is actually a host refusal arms recovery; a
+A transport error that is actually a host refusal arms recovery; a
 refused call in another tab can therefore supersede a live turn.
-R4.3: A failed recovery re-arms and can mark another tab's live line
+A failed recovery re-arms and can mark another tab's live line
 untranslated, since recovery scans pending rows globally.
 
 A typed `role-error` becomes an untranslated status with a cause in the
@@ -201,13 +199,13 @@ input, composed by the mod, with the context and the line as JSON data
 after them.
 
 On watane 0.2.0 the companion mod builds and exports
-`mods:agent/offers@0.2.0`, with the same profile document. The current
+`mods:agent/offers@0.2.0`, with the same profile document. The
 agentic-harness kernel does not collect it: its offer methods return
 `offers-unavailable`. The participant stores that document under
 `context-editor` in the agent console, then allows `local/context-editor`
 for the stored profile. The real-kernel browser journey uses that console
-route. Live offer collection waits on watane S452's own-slug collect outlet
-and the agent kernel's follow-up. Refs civic-tech-pioneer/agentic-harness#298.
+route. Collecting the offer live needs an own-slug collect outlet in watane
+and the agent kernel's use of it (Not designed yet).
 
 ## 5. Lenses
 
@@ -267,17 +265,14 @@ body is its title, is the heading alone, its title in place of the kind
 (`## bikes > Functional > Map`), so the title appears once. Ancestor names have whitespace
 collapsed; retracted ancestors are skipped while traversal continues through them. A blocked or
 outside ancestor still names the path: only its title appears, none of its other text and none of
-its other parts (S411, #16). When a document part has another `part-of`
-parent, its heading path may name that parent (S470 R1.3, the S410 P2.2
-precedent). A `mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
+its other parts. When a document part has another `part-of`
+parent, its heading path may name that parent. A `mermaid` body is enclosed in a `mermaid` code fence. Entries are separated
 by one blank line. No ids, versions or utterances appear (F-PCK-2, F-PCK-3).
 The page's copy action copies the same string the page shows (F-PCK-9).
-W-copy is proved in the Linux served preview with a clipboard grant; the
-packaged Mac app has not been checked.
 The page calls `api.resolve(lens)` for lens membership marks and `api.compile(lens-or-document-id)` for the
 Markdown string. Both read the current view and a live lens or document; neither accepts rendered text
-from an agent. The page puts that exact string in a text node and passes it unchanged to
-`navigator.clipboard.writeText` from a Copy button click (W-copy proved in the served app).
+from an agent. The page puts that exact string in a DOM `text node` and passes it unchanged to
+`navigator.clipboard.writeText` from a Copy button click.
 
 ## 7. Page
 
@@ -322,11 +317,11 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   agent answer can only express the closed op set on existing ids; an
   `ask`'s proposals pass the same check and are never applied by the store,
   only re-sent as data with the next turn, so a proposal lands only as an op
-  of the answer that settles it, citing that answer's utterance (S409);
+  of the answer that settles it, citing that answer's utterance;
   taught labels and kinds travel in the prompt as data, like any fragment; the
   translator's profile has no tools and no folder in this horizon (assumed);
   a compiled cut is rendered by the logic from the view, never by the
-  agent (VB3); every `api` function answers only the caller `page` (S407):
+  agent (VB3); every `api` function answers only the caller `page`:
   an agent through the preview's tools, or another mod, can neither append
   an utterance in the person's name (VB1) nor read her context.
 - Files that hold a boundary: `logic/src/model.rs` (the closed op shape), `logic/src/store.rs` (the answer check,
@@ -337,16 +332,15 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
-- Not protected: until agentic-harness#298 collects the companion offer, the
+- Not protected: while the kernel does not collect the companion offer, the
   person stores their own profile; a profile with tools is their own setting.
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 - Not protected: a page slowed by a very long history (many versions or many relation changes).
   The page recomputes every version's diff of the open fragment on each render and hover, and
-  finds an `unrelate`'s relation by scanning the earlier changes for each chip (S408 R2.1, R2.2;
-  accepted 2026-12-06, #7).
-- Not protected: recovery reads every line's status on page load, so a very long log also slows recovery (S465 R2.2).
-- Not protected: document membership and compilation scan fragments and relations per node, so many moves in a large context can be slow (S470 R1.2).
+  finds an `unrelate`'s relation by scanning the earlier changes for each chip.
+- Not protected: recovery reads every line's status on page load, so a very long log also slows recovery.
+- Not protected: document membership and compilation scan fragments and relations per fragment, so many moves in a large context can be slow.
 
 ## 10. Decisions
 
@@ -361,10 +355,12 @@ Realises: –, motivated by sections 3 to 6.
 | Order lives in orderings, never on fragments | The same fragment has different positions for different readers | Medium |
 | A document is a cut with an authored order | One structure and one pane for what people and agents read | Medium: separating them adds a second structure and pane |
 | The store makes ids (`f<n>`, `r<n>`, in order); the agent uses temporary names starting with `@` | The agent cannot invent or collide ids; sequential ids keep prompts reproducible | Low |
-| Only the caller `page` may call `api` (S407) | The log is the person's words (VB1); the context is hers alone (section 1) | Low: a later grant for agents with read tools opens it on purpose |
+| Only the caller `page` may call `api` | The log is the person's words (VB1); the context is hers alone (section 1) | Low: a later grant for agents with read tools opens it on purpose |
 | Cuts are rendered by the logic, not by an agent | What is copied is what is shown | Low |
 
 ## Not designed yet
 
 - F-LNS-4: not designed yet beyond the translator's gathered context; the
   slice that adds an agent with read tools over the store designs it.
+- F-TRN-1 with an offered profile: the kernel collecting the companion mod's offer needs an own-slug
+  collect outlet in watane; the slice that uses it designs the switch from the stored profile.

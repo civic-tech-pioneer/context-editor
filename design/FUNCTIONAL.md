@@ -4,7 +4,7 @@ What the context editor does, seen from the person who uses it. Free of
 technology. Requirements are cited by id (`F-LOG-1`); each area cites the
 goals of `VISION.md` it serves. Statements of what the editor does are
 decided requirements; "may" and "can" about a person describe what the
-editor allows. Status: incubating.
+editor allows.
 
 ## 1. Terms
 
