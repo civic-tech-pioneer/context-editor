@@ -1,5 +1,21 @@
 # Design change log
 
+## 2026-12-14: history out; split check; VISION on its template
+
+The human (Merlijn, 2026-12-14), on the rollout of the capability structure to every mod: "I would
+rather have it done consistently."
+
+- history out (M12): slice ids, review rounds, issue numbers, dates and build status left TECHNICAL;
+  each rule they carried stays. `[spec] records` set to slice ids.
+- TECHNICAL 1 changed: calls have bounded memory and no fuel limit, as in watane.
+- TECHNICAL 6, 9: "node" (a rejected term) became "fragment", or a DOM `text node` in backticks.
+- deferred: the kernel collecting the companion profile offer, in TECHNICAL Not designed yet.
+- split check: none (coupling: the turn, lenses, cuts and replay all read and write the one closed
+  op set and fold of TECHNICAL 3, and each cites it more than its own sections; a lens or cut slice
+  cannot be built without the store's check and the turn that emits its ops).
+- proposed for VISION: "Order of work" as ranked Priorities; the opening note on the spec chain and
+  its status removed; Later's opening line (answer: waiting).
+
 ## 2026-12-06: vision accepted
 
 The human: "Vision accepted, commit the spec"
