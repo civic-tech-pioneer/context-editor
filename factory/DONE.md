@@ -123,3 +123,12 @@ Sketched 2026-12-12 by Deputy Scissors. Upkeep lane (size rule exempt). Builder 
 - Done 2026-12-12 (context-editor#35, 807e02ba): Fixes #31 #32 #33 #19; Refs #25 (P4.2 open).
 
 Digest: upkeep. The software engineering preset tells the agent which way realises points, the page outline follows document moves exactly as compile does, replay shows the preset and policy in force then, and the queued twin shows from its first render. Builder Codex, reviewer Claude: r1 1/5 (PR body would have closed #25), r2 0/0 approve. Merged --rebase 807e02ba 2026-12-12 16:17 UTC, about 1.2 h in flight. Polish: #36 (replay picker).
+
+### S516 context-editor: upkeep (S465 known limits, S473 replay picker) and pin F-LNS-4
+Sketched 2026-12-14 by Deputy Scissors. Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude.
+1. design/TECHNICAL.md 4 "Known limits" records R4.1, R4.2 and R4.3 as #25 words them; the queued twin shows as translating from its first render (P4.1), and a finished turn sends one api.view call, not two (P4.2). Fixes #25.
+2. During replay the cut picker offers only lenses and documents that exist at the replay position, and "Whole context" reads as it did before S473 (no "Policy: none"). Fixes #36.
+3. A test named for F-LNS-4: with no lens chosen, an agent working on the context reads every fragment, version, relation and utterance. If the behaviour is missing, build it. Fixes #26 only if F-LNS-4 is built and pinned; else Refs #26 with what is open.
+- Touches: `ui/`, `logic/` (only if F-LNS-4 needs it), `tests/`, `design/TECHNICAL.md` 4.
+- Constraints: no change to policy or lens semantics beyond F-LNS-4 (TECHNICAL 6, 8 stand); R4.1 to R4.3 are recorded, not fixed. Protects: polish (#25, #36), core (F-LNS-4 pin).
+- Done 2026-12-14 (b5ad483e, #39): S465 known limits recorded, queued twin and replay picker fixed; Fixes #25 #36. Cut: F-LNS-4 left open (Refs #26; needs a bounded read path, main line). Builder Codex, reviewer Claude, 2 rounds (1/6, 0/3); polish -> #40.
