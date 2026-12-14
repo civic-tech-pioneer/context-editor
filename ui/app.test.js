@@ -13,7 +13,7 @@ function fakeElement(tag) {
     tagName: tag, children: [], attrs: {}, listeners: {}, textContent: '', value: '', hidden: false, className: '', dataset: {},
     classes: new Set(),
     classList: { toggle(name, on) { if (on) e.classes.add(name); else e.classes.delete(name); }, add(name) { e.classes.add(name); }, remove(name) { e.classes.delete(name); } },
-    setAttribute(k, v) { e.attrs[k] = v; if (k.startsWith('data-')) e.dataset[k.slice(5)] = v; if (k === 'class') e.classes = new Set(String(v).split(/\s+/)); },
+    setAttribute(k, v) { e.attrs[k] = v; if (k === 'value') e.value = v; if (k.startsWith('data-')) e.dataset[k.slice(5)] = v; if (k === 'class') e.classes = new Set(String(v).split(/\s+/)); },
     appendChild(c) { e.children.push(c); return c; },
     replaceChildren(...cs) { e.children = cs; },
     addEventListener(t, f) { e.listeners[t] = f; },
@@ -825,6 +825,40 @@ test('F-VIEW-4 replay bar shows the preset and policy in force at that line', as
   assert.strictEqual(p.element('policy').textContent, 'Policy: goals first');
   replay.value = '5'; replay.listeners.input({target:replay});
   assert.strictEqual(p.element('policy').textContent, 'Policy: none');
+});
+
+test('F-VIEW-4 replay picker offers only lenses and documents live at that position', async () => {
+  const changes = [
+    { op: 'create', id: 'f1', kind: 'functional', body: 'Early', format: 'text' },
+    { op: 'lens', id: 'l1', stuffed: ['f1'], follow: [], blocked: [] },
+    { op: 'create', id: 'f2', kind: 'technical', body: 'Later', format: 'text' },
+    { op: 'lens', id: 'l1', stuffed: [], follow: [], blocked: [] },
+    { op: 'lens', id: 'l2', stuffed: ['f2'], follow: [], blocked: [] },
+  ].map((op, i) => ({ seq: i + 1, utt: i + 1, op: JSON.stringify(op) }));
+  const s = { ...snapshot(false), changes, log: changes.map((c) => ({ seq: c.seq, text: 'line', state: 'translated', changes: [c.seq] })),
+    fragments: [docFrag('f1', 'functional', 'Early'), docFrag('f2', 'technical', 'Later')],
+    lenses: [
+      { id: 'l1', removed: true, versions: [
+        { n: 1, stuffed: ['f1'], follow: [], blocked: [], utt: 2 },
+        { n: 2, stuffed: [], follow: [], blocked: [], utt: 4 }] },
+      { id: 'l2', removed: false, versions: [{ n: 1, stuffed: ['f2'], follow: [], blocked: [], utt: 5 }] },
+    ] };
+  const p = page(async (fn) => fn === 'view' ? { ok: s } : { ok: [] });
+  await p.changed();
+  const options = () => p.element('lens').children.map((o) => o.attrs.value);
+  const replay = (n) => { p.element('replay').value = String(n); p.element('replay').listeners.input({ target: p.element('replay') }); };
+  replay(0); assert.deepStrictEqual(options(), ['']);
+  replay(1); assert.deepStrictEqual(options(), ['', 'f1']);
+  replay(2); assert.deepStrictEqual(options(), ['', 'l1', 'f1']);
+  replay(4); assert.deepStrictEqual(options(), ['', 'f1', 'f2']);
+  replay(5); assert.deepStrictEqual(options(), ['', 'l2', 'f1', 'f2']);
+});
+
+test('F-PCK-6 Whole context has no policy label', async () => {
+  const p = page(async (fn) => fn === 'view' ? { ok: snapshot(false) } : { ok: [] });
+  await p.changed();
+  assert.strictEqual(p.element('lens').value, '');
+  assert.strictEqual(p.element('policy').textContent, '');
 });
 
 test('F-PCK-10 F-PCK-9 document compiles and copy equals shown text', async () => {
