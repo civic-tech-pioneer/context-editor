@@ -87,8 +87,7 @@ watch it change as one talks.
 Each of these waits until talking to a context has shown that the idea works.
 
 - A more nuanced way with ambiguous meaning: bringing candidate fragments
-  into focus, and proposing changes instead of applying them at once. The
-  prototype starts by asking.
+  into focus, and proposing changes instead of applying them at once.
 - Speech that arrives word by word from a speech program of the person's
   choosing, with changes shown tentatively until the words are final.
 - Several people shaping one context.
