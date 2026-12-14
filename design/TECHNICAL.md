@@ -126,11 +126,7 @@ Realises: F-TRN-*, F-FOC-*, F-REL-3, F-REL-5, F-REL-6.
    preset is built in, and `null` clears it. Kinds and labels remain free
    with either choice. Under 300 fragments the whole view is sent instead
    (assumed).
-   No embeddings. The working set makes likely references prominent; the
-   prompt also carries a `roam` record with every fragment and its versions
-   (including retracted ones), every live relation, every change (including
-   removed relations) and every utterance. This gives the tool-less context
-   translator full read access while no lens limits its task (F-LNS-4).
+   No embeddings.
 2. Ask: one awaited `role-turn` call per utterance, with the gathered context
    and the utterance as data, and an instruction to answer with one JSON
    document `{ops: [Op], confidence: 0..1, touched: [id]}` and nothing else.
@@ -173,7 +169,8 @@ advances an attempt number, and an older answer cannot apply after that number
 changes.
 The page serializes its submitted and retried lines, so the next prompt sees
 the previous line's checked changes, while its views, replay and history stay
-responsive. Its queued lines are displayed as waiting. It re-reads on host
+responsive. Its queued lines are labelled "queued, translating…" while they
+wait for their turn. It re-reads on host
 `changed` messages and after each awaited call; it never polls for a turn.
 The active submit or retry is shown as translating from its page queue until
 the awaited call returns; it does not depend on a mid-call host `changed`.
@@ -229,9 +226,9 @@ and keeps each lens under its own key; the view index holds only the ids. A `pol
    `follow` and not blocked, in either direction (assumed), never entering
    or passing a blocked fragment.
 
-Roam (no lens) gives the context translator read access to the whole store
-through the prompt's `roam` record (section 4). An agent with read tools
-over the store is not designed yet (section 10).
+Roam (no lens) gives an agent read access to the whole store. In this
+horizon roam is only the translator's own gathered context; an agent with
+read tools over the store is not designed yet (section 10).
 
 ## 6. Cuts and order
 
@@ -369,5 +366,5 @@ Realises: –, motivated by sections 3 to 6.
 
 ## Not designed yet
 
-- Agent read tools over the store: the slice that adds them designs their
-  grant and read API. The current context translator roams through its prompt.
+- F-LNS-4: not designed yet beyond the translator's gathered context; the
+  slice that adds an agent with read tools over the store designs it.

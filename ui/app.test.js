@@ -221,6 +221,7 @@ test('F-VIEW-3 one completed turn reads api.view once when changed announces it'
   await p.changed();
   p.element('say').value = 'one';
   await p.element('speak').listeners.submit({ preventDefault() {} });
+  // This pins the real host ordering: changed arrives before the submit response is observed.
   release();
   await p.changed();
   for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
@@ -871,6 +872,8 @@ test('F-VIEW-4 replay picker offers only lenses and documents live at that posit
   replay(0); assert.deepStrictEqual(options(), ['']);
   replay(1); assert.deepStrictEqual(options(), ['', 'f1']);
   replay(2); assert.deepStrictEqual(options(), ['', 'l1', 'f1']);
+  assert.strictEqual(p.element('lens').value, '');
+  assert.strictEqual(p.element('policy').textContent, '');
   replay(4); assert.deepStrictEqual(options(), ['', 'f1', 'f2']);
   replay(5); assert.deepStrictEqual(options(), ['', 'l2', 'f1', 'f2']);
 });
