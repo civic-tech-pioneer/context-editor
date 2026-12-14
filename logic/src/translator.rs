@@ -149,7 +149,9 @@ pub fn prompt(
         "fragments": view.fragments,
         "relations": view.relations,
         "changes": view.changes,
-        "utterances": view.log.iter().map(|row| &row.utterance).collect::<Vec<_>>(),
+        // Submission time is not needed to read the words and would make the
+        // same context and line produce different scripted inputs.
+        "utterances": view.log.iter().map(|row| json!({"seq": row.utterance.seq, "text": row.utterance.text})).collect::<Vec<_>>(),
     });
     if !view.lenses.is_empty() {
         context["lenses"] = json!(view.lenses.iter().filter(|l| !l.removed).map(|l| {
