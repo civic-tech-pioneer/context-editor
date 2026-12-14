@@ -142,17 +142,6 @@ pub fn prompt(
         "preset": view.preset.as_ref().map(|_| preset()),
         "recent lines": recent,
     });
-    // F-LNS-4: the translator works on the context, with no chosen lens. Its
-    // working set above keeps nearby ids prominent; roam carries the complete
-    // store history, including retracted fragments and older versions.
-    context["roam"] = json!({
-        "fragments": view.fragments,
-        "relations": view.relations,
-        "changes": view.changes,
-        // Submission time is not needed to read the words and would make the
-        // same context and line produce different scripted inputs.
-        "utterances": view.log.iter().map(|row| json!({"seq": row.utterance.seq, "text": row.utterance.text})).collect::<Vec<_>>(),
-    });
     if !view.lenses.is_empty() {
         context["lenses"] = json!(view.lenses.iter().filter(|l| !l.removed).map(|l| {
             let v = l.latest(); json!({"id":l.id,"stuffed":v.stuffed,"follow":v.follow,"blocked":v.blocked,"policy":l.policy})
@@ -172,7 +161,7 @@ pub fn prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Cause, Change, Fragment, LogRow, Op, Relation, Status, Utterance, Version};
+    use crate::model::{Fragment, LogRow, Relation, Status, Utterance, Version};
 
     fn frag(id: &str, kind: &str, body: &str) -> Fragment {
         Fragment {
@@ -250,31 +239,6 @@ mod tests {
     }
 
     #[test]
-    fn f_lns_4_no_lens_agent_can_read_every_fragment_version_relation_and_utterance() {
-        let mut view = Snapshot::default();
-        for n in 1..=WHOLE_VIEW + 1 {
-            view.fragments.push(frag(&format!("f{n}"), "statement", &format!("body {n}")));
-        }
-        view.fragments[0].versions.push(Version { n: 2, body: "revised".into(), change: 3, utt: 2 });
-        view.fragments[0].retracted = true;
-        view.relations.push(Relation { id: "r1".into(), from: "f1".into(), to: "f2".into(), label: "links".into(), change: 2, utt: 1 });
-        view.changes.push(Change { seq: 2, cause: Cause { utt: 1 }, op: Op::Relate {
-            id: "r1".into(), from: "f1".into(), to: "f2".into(), label: "links".into() } });
-        view.log.push(LogRow { utterance: Utterance { seq: 1, at: 123, text: "an old utterance".into() },
-            status: Status { utt: 1, state: "translated".into(), ..Status::default() }, changes: vec![2] });
-        let p = prompt(&view, &[], None, 2, "new line");
-        let context: Value = serde_json::from_str(p.split_once("Context:\n").unwrap().1.split_once("\n\nThe line:").unwrap().0).unwrap();
-        let roam = &context["roam"];
-        assert_eq!(roam["fragments"].as_array().unwrap().len(), WHOLE_VIEW + 1);
-        assert_eq!(roam["fragments"][0]["versions"][0]["body"], "body 1");
-        assert_eq!(roam["fragments"][0]["versions"][1]["body"], "revised");
-        assert_eq!(roam["fragments"][0]["retracted"], true);
-        assert_eq!(roam["relations"][0]["id"], "r1");
-        assert_eq!(roam["changes"][0]["op"]["label"], "links");
-        assert_eq!(roam["utterances"][0]["text"], "an old utterance");
-    }
-
-    #[test]
     fn move_offers_a_document_as_its_ordering() {
         let p = prompt(&Snapshot::default(), &[], None, 1, "Put the map section first");
         assert!(p.contains("document id"), "{p}");
@@ -309,10 +273,7 @@ mod tests {
         let p = prompt(&view, &[], Some(&q), 5, "the first one");
         assert!(p.contains(r#""open question":{"line":4,"proposals":[{"id":"f1","op":"retract"}],"question":"Which map thing?"}"#), "{p}");
         assert!(p.contains(r#""taught":["blocks: a requirement blocks another when it must land first"]"#), "{p}");
-        // The working set omits the retracted kind, while F-LNS-4 roam can read its history.
-        let context: Value = serde_json::from_str(p.split_once("Context:\n").unwrap().1.split_once("\n\nThe line:").unwrap().0).unwrap();
-        assert!(!context["fragments"].to_string().contains("chore"));
-        assert!(context["roam"]["fragments"].to_string().contains("chore"));
+        assert!(!p.contains("chore"));
         // Kept in a narrowed view.
         for n in 10..WHOLE_VIEW + 10 {
             view.fragments.push(frag(&format!("f{n}"), "statement", &format!("note {n}")));

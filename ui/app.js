@@ -107,17 +107,19 @@
       item.before = snap?.log.length || 0;
       item.started = true;
       let failedSubmit = false;
+      let failedTransport = false;
       try {
         await api(item.fn, item.args);
         clearAlert(item.fn);
       } catch (e) {
         fail(item.fn, e);
         // A WIT refusal did not leave a committed pending call to recover.
-        if (!e.wit) firstRead = true;
+        if (!e.wit) { firstRead = true; failedTransport = true; }
         failedSubmit = item.fn === 'submit';
       }
       turns.shift();
-      if (turnRead) await turnRead;
+      if (failedTransport) { if (turnRead) await turnRead; await read(); }
+      else if (turnRead) await turnRead;
       else await read();
       if (failedSubmit && !$('say').value && !snap?.log.some((u) => u.seq > item.before && u.text === item.args.text)) {
         $('say').value = item.args.text;
@@ -363,7 +365,7 @@
     try { policy = chosen && chosen.policy ? (typeof chosen.policy === 'string' ? JSON.parse(chosen.policy) : chosen.policy) : null; } catch {}
     $('policy').textContent = visibleSelection ? 'Policy: ' + (policy?.name || 'none') : '';
     $('lens-note').textContent = lensNote;
-    $('compile').disabled = !selectedLens || replayAt !== null;
+    $('compile').disabled = !visibleSelection || replayAt !== null;
     const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
     $('cut').hidden = !showCut;
     $('cut-text').textContent = showCut ? cutText : '';
