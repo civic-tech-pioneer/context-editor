@@ -355,7 +355,7 @@
       picker.appendChild(el('option', { value: l.id }, 'Lens ' + l.id + ' v' + v.n + ': ' + lensLabel(v.stuffed, view)));
     }
     for (const d of CE.outline(view)) picker.appendChild(el('option', { value: d.id }, 'Document: ' + d.body));
-    const visibleSelection = picker.children.some((option) => option.value === selectedLens) ? selectedLens : null;
+    const visibleSelection = Array.from(picker.children).some((option) => option.value === selectedLens) ? selectedLens : null;
     picker.value = visibleSelection || '';
     $('preset').textContent = 'Preset: ' + (view.preset || 'none');
     const chosen = (view.lenses || []).find((l) => l.id === visibleSelection && !l.removed);
