@@ -30,6 +30,13 @@ const run = (cmd, args, opts = {}) => {
   try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }); }
   catch (e) { throw new Error(`${cmd} ${args.join(' ')}: ${String(e.stdout || e.stderr || e.message).trim()}`); }
 };
+function patch(file, anchor, replacement) {
+  const source = readFileSync(file, 'utf8');
+  if (!source.includes(anchor) || source.indexOf(anchor) !== source.lastIndexOf(anchor)) {
+    throw new Error(`fixture patch anchor missing or repeated in ${file}: ${anchor}`);
+  }
+  writeFileSync(file, source.replace(anchor, replacement));
+}
 const json = (out) => JSON.parse(out.trim().split('\n').pop());
 const ok = (result, label) => { if (!result || result.err !== undefined || result.ok === undefined) throw new Error(label + ': ' + JSON.stringify(result)); return result.ok; };
 async function until(label, read, ms = STEP_MS) {
@@ -133,11 +140,11 @@ try {
     // Watane's preview includes a sibling only when its root imports an interface from that
     // sibling. Add a fixture-only ping to the staged copy; the shipped offer stays unchanged.
     const profileWorld = join(profile, 'wit/world.wit');
-    writeFileSync(profileWorld, readFileSync(profileWorld, 'utf8')
-      .replace('world context-editor-profile-mod {', 'interface fixture { ping: async func() -> string; }\n\nworld context-editor-profile-mod {\n  export fixture;'));
+    patch(profileWorld, 'world context-editor-profile-mod {',
+      'interface fixture { ping: async func() -> string; }\n\nworld context-editor-profile-mod {\n  export fixture;');
     const profileLogic = join(profile, 'logic/src/lib.rs');
-    writeFileSync(profileLogic, readFileSync(profileLogic, 'utf8')
-      .replace('struct Mod;', 'struct Mod;\nimpl exports::mods::context_editor_profile::fixture::Guest for Mod {\n    async fn ping() -> String { "ok".into() }\n}'));
+    patch(profileLogic, 'struct Mod;',
+      'struct Mod;\nimpl exports::mods::context_editor_profile::fixture::Guest for Mod {\n    async fn ping() -> String { "ok".into() }\n}');
     cpSync(join(agent, 'wit/deps'), join(profile, 'wit/deps'), { recursive: true });
     writeFileSync(join(profile, '.watane-dev.json'), JSON.stringify({ local_providers: { agent } }));
     const linked = json(run('watane-dev', ['add', agent, '--json', '--dir', profile]));
@@ -146,11 +153,11 @@ try {
     if (!added.ok) throw new Error('companion profile dependency: ' + JSON.stringify(added.errors));
     // This extra import is test-only; production context-editor calls only sessions.
     const world = join(mod, 'wit/world.wit');
-    writeFileSync(world, readFileSync(world, 'utf8').replace('  export api;', '  import mods:context-editor-profile/fixture@0.2.0;\n  export api;'));
+    patch(world, '  export api;', '  import mods:context-editor-profile/fixture@0.2.0;\n  export api;');
     const logic = join(mod, 'logic/src/lib.rs');
-    writeFileSync(logic, readFileSync(logic, 'utf8').replace(
+    patch(logic,
       '    async fn view() -> Result<wit::Snapshot, String> {\n        guard(&caller())?;',
-      '    async fn view() -> Result<wit::Snapshot, String> {\n        guard(&caller())?;\n        let _ = mods::context_editor_profile::fixture::ping().await;'));
+      '    async fn view() -> Result<wit::Snapshot, String> {\n        guard(&caller())?;\n        let _ = mods::context_editor_profile::fixture::ping().await;');
     for (const name of readdirSync(join(mod, 'tests')).filter((name) => name.endsWith('.json'))) {
       const file = join(mod, 'tests', name);
       const contract = JSON.parse(readFileSync(file, 'utf8'));

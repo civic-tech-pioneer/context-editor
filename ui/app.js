@@ -367,7 +367,7 @@
     $('lens-note').textContent = lensNote;
     $('compile').disabled = !visibleSelection || replayAt !== null;
     $('compile-hint').textContent = replayAt !== null ? 'Compile at the present.' : '';
-    const showCut = replayAt === null && visibleSelection !== null && cutLens === visibleSelection && cutText !== null;
+    const showCut = replayAt === null && cutLens === visibleSelection && cutText !== null;
     $('cut').hidden = !showCut;
     $('cut-text').textContent = showCut ? cutText : '';
     $('copy').disabled = !showCut;

@@ -331,6 +331,8 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
+- Not protected: the participant may allow `local/context-editor` another profile, which may have tools;
+  the translator's tool-less profile is assumed.
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 - Not protected: a page slowed by a very long history (many versions or many relation changes).
