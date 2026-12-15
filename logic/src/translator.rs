@@ -235,6 +235,7 @@ mod tests {
             });
         }
         let prompt = prompt(&view, &[], None, 1001, "A new line");
+        assert!(prompt.contains("Current focus"), "focused fragment was omitted: {prompt}"); // F-FOC-1
         assert!(prompt.len() < 10_000, "prompt grew with the full log: {} bytes", prompt.len());
     }
 

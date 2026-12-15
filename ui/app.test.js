@@ -771,6 +771,7 @@ test('replay at zero says before the first utterance', async () => {
   const replay = p.element('replay');
   replay.value = '0'; replay.listeners.input({ target: replay });
   assert.strictEqual(p.element('replay-label').textContent, 'Before the first utterance');
+  assert.strictEqual(p.element('compile-hint').textContent, 'Compile at the present.'); // F-VIEW-4
 });
 
 const fragment = (id, kind, body, format = 'text') => ({ id, kind, body, format, versions: [{ n: 1, body }], retracted: false });

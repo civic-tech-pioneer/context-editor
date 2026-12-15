@@ -366,7 +366,8 @@
     $('policy').textContent = visibleSelection ? 'Policy: ' + (policy?.name || 'none') : '';
     $('lens-note').textContent = lensNote;
     $('compile').disabled = !visibleSelection || replayAt !== null;
-    const showCut = replayAt === null && cutLens === selectedLens && cutText !== null;
+    $('compile-hint').textContent = replayAt !== null ? 'Compile at the present.' : '';
+    const showCut = replayAt === null && visibleSelection !== null && cutLens === visibleSelection && cutText !== null;
     $('cut').hidden = !showCut;
     $('cut-text').textContent = showCut ? cutText : '';
     $('copy').disabled = !showCut;
