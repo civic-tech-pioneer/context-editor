@@ -31,3 +31,4 @@ adversary = "adversary"
 # The spec chain, why > what > how. With this table spec-lint fails the gate on an error.
 [spec]
 levels = ["design/VISION.md", "design/FUNCTIONAL.md", "design/TECHNICAL.md"]
+records = "S[0-9]{3}"

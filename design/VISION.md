@@ -1,9 +1,4 @@
-# Context editor: vision
-
-Why this mod exists and what comes first. With `FUNCTIONAL.md` (what) and
-`TECHNICAL.md` (how) it is this mod's spec chain, in that order of truth.
-Status: incubating. Drafted from the human's words and accepted by the
-human (`LOG.md`).
+# context-editor: vision
 
 A person who thinks by talking, about a software specification or any other
 body of ideas, shapes a context by speaking to it. Each thing they say
@@ -66,13 +61,13 @@ watch it change as one talks.
 - **VB4** The editor never records or keeps the person's voice; it works
   from text.
 
-## Order of work
+## Priorities
 
-V1, V2, V3 and V8 come first: a prototype that shows talking to a context,
-visibly and in real time. V5 follows inside the same prototype at the scale
-of a few projects. V6 and V7 come next, first as one exact context compiled
-from the larger one. Everything under Later waits until the prototype has
-shown the idea works.
+1. Talking to a context, seen as it happens: a person speaks, and the changes land visibly, each
+   with its reason and with earlier versions kept (V1, V2, V3, V8).
+2. What is already there is found, at the scale of a few projects (V5).
+3. Exact context and order: one exact context cut from the larger one, ordered for its reader (V6,
+   V7).
 
 ## Success
 
@@ -89,9 +84,10 @@ shown the idea works.
 
 ## Later
 
+Each of these waits until talking to a context has shown that the idea works.
+
 - A more nuanced way with ambiguous meaning: bringing candidate fragments
-  into focus, and proposing changes instead of applying them at once. The
-  prototype starts by asking.
+  into focus, and proposing changes instead of applying them at once.
 - Speech that arrives word by word from a speech program of the person's
   choosing, with changes shown tentatively until the words are final.
 - Several people shaping one context.
