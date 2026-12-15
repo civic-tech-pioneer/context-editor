@@ -225,6 +225,9 @@ mod tests {
     #[test]
     fn prompt_size_stays_bounded_as_log_history_grows() {
         let mut view = Snapshot::default();
+        for n in 0..WHOLE_VIEW {
+            view.fragments.push(frag(&format!("n{n}"), "statement", &format!("note {n}")));
+        }
         view.fragments.push(frag("f1", "statement", "Current focus"));
         view.focus = vec!["f1".into()];
         for seq in 1..=1000 {
