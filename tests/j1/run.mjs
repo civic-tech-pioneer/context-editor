@@ -9,7 +9,7 @@
 // J1_SCREENSHOT=<file.png> saves the page at the end.
 // CHROMIUM_PATH=<path> selects a system Chromium; otherwise Playwright uses its installed browser.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -20,13 +20,16 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MOCK_REPO = 'https://github.com/civic-tech-pioneer/agentic-harness.git';
 const MOCK_COMMIT = 'a114461d5ff806460a30b1d8a09458b0e5565488';
 const REAL_KERNEL = process.env.CE_REAL_KERNEL === '1';
-const KERNEL_COMMIT = 'a114461d5ff806460a30b1d8a09458b0e5565488';
+const KERNEL_COMMIT = '07836a889d1cae85aaf5a4e1fd8530c86b62ae3b';
 const STEP_MS = 20000;
 
 let step = 'start';
 const say = (s) => { step = s; console.log('- ' + s); };
 const missing = (what) => { console.error('missing prerequisite: ' + what); process.exit(2); };
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+const run = (cmd, args, opts = {}) => {
+  try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }); }
+  catch (e) { throw new Error(`${cmd} ${args.join(' ')}: ${String(e.stdout || e.stderr || e.message).trim()}`); }
+};
 const json = (out) => JSON.parse(out.trim().split('\n').pop());
 const ok = (result, label) => { if (!result || result.err !== undefined || result.ok === undefined) throw new Error(label + ': ' + JSON.stringify(result)); return result.ok; };
 async function until(label, read, ms = STEP_MS) {
@@ -124,7 +127,38 @@ try {
     const added = json(run('watane-dev', ['add', agent, '--json', '--dir', mod]));
     if (!added.ok) throw new Error('context editor agent dependency: ' + JSON.stringify(added.errors));
   }
-  writeFileSync(join(mod, '.watane-dev.json'), JSON.stringify({ local_providers: { agent } }));
+  const profile = join(tmp, 'context-editor-profile');
+  if (REAL_KERNEL) {
+    cpSync(join(ROOT, 'profile'), profile, { recursive: true, filter: (p) => !/\/(target|logic\.wasm)$/.test(p) });
+    // Watane's preview includes a sibling only when its root imports an interface from that
+    // sibling. Add a fixture-only ping to the staged copy; the shipped offer stays unchanged.
+    const profileWorld = join(profile, 'wit/world.wit');
+    writeFileSync(profileWorld, readFileSync(profileWorld, 'utf8')
+      .replace('world context-editor-profile-mod {', 'interface fixture { ping: async func() -> string; }\n\nworld context-editor-profile-mod {\n  export fixture;'));
+    const profileLogic = join(profile, 'logic/src/lib.rs');
+    writeFileSync(profileLogic, readFileSync(profileLogic, 'utf8')
+      .replace('struct Mod;', 'struct Mod;\nimpl exports::mods::context_editor_profile::fixture::Guest for Mod {\n    async fn ping() -> String { "ok".into() }\n}'));
+    cpSync(join(agent, 'wit/deps'), join(profile, 'wit/deps'), { recursive: true });
+    writeFileSync(join(profile, '.watane-dev.json'), JSON.stringify({ local_providers: { agent } }));
+    const linked = json(run('watane-dev', ['add', agent, '--json', '--dir', profile]));
+    if (!linked.ok) throw new Error('companion kernel dependency: ' + JSON.stringify(linked.errors));
+    const added = json(run('watane-dev', ['add', profile, '--json', '--dir', mod]));
+    if (!added.ok) throw new Error('companion profile dependency: ' + JSON.stringify(added.errors));
+    // This extra import is test-only; production context-editor calls only sessions.
+    const world = join(mod, 'wit/world.wit');
+    writeFileSync(world, readFileSync(world, 'utf8').replace('  export api;', '  import mods:context-editor-profile/fixture@0.2.0;\n  export api;'));
+    const logic = join(mod, 'logic/src/lib.rs');
+    writeFileSync(logic, readFileSync(logic, 'utf8').replace(
+      '    async fn view() -> Result<wit::Snapshot, String> {\n        guard(&caller())?;',
+      '    async fn view() -> Result<wit::Snapshot, String> {\n        guard(&caller())?;\n        let _ = mods::context_editor_profile::fixture::ping().await;'));
+    for (const name of readdirSync(join(mod, 'tests')).filter((name) => name.endsWith('.json'))) {
+      const file = join(mod, 'tests', name);
+      const contract = JSON.parse(readFileSync(file, 'utf8'));
+      contract.fakes = { ...contract.fakes, 'mods:context-editor-profile/fixture': { ping: 'ok' } };
+      writeFileSync(file, JSON.stringify(contract));
+    }
+  }
+  writeFileSync(join(mod, '.watane-dev.json'), JSON.stringify({ local_providers: REAL_KERNEL ? { agent, 'context-editor-profile': profile } : { agent } }));
   const serveArgs = ['serve', '--json', '--dir', mod];
   if (REAL_KERNEL) serveArgs.push('--profile-manager-answer', 'allow', '--profile-change-answer', 'allow', '--profile-access-answer', 'allow');
   const sv = json(run('watane-dev', serveArgs, { timeout: 600000 }));
@@ -133,7 +167,7 @@ try {
   const page = sv.result.pages.find((p) => p.slug === 'context-editor');
   const port = new URL(page.url).port;
 
-  say(REAL_KERNEL ? 'prepare the real kernel profile and scripted Claude' : 'script the mock: one answer per exact input');
+  say(REAL_KERNEL ? 'collect and adopt the companion offer, then script Claude' : 'script the mock: one answer per exact input');
   const fake = REAL_KERNEL ? join(dirname(sv.result.home), 'claude', 'fake-claude.json') : null;
   // A `late` turn gets its script only after its first try failed, to show retry (F-TRN-6).
   const install = async (t, failed = false, holdMs = 0) => {
@@ -183,23 +217,33 @@ try {
 
   let manager;
   const manage = (fn, args) => manager.evaluate(([name, value]) => window.watane.call(name, value), [fn, args]);
-  async function storeAndAllowProfile() {
+  async function adoptAndAllowProfile() {
     const agentPage = sv.result.pages.find((p) => p.slug === 'agent');
     if (!agentPage) throw new Error('the real kernel has no console page');
     manager = await browser.newPage();
     await manager.goto(new URL('manager/index.html', agentPage.url).href);
     await manager.getByRole('button', { name: 'Open' }).click();
     await manager.locator('.wm-code').waitFor({ timeout: 15000 });
-    const profileSource = readFileSync(join(ROOT, 'profile/logic/src/lib.rs'), 'utf8');
-    const profile = profileSource.match(/const PROFILE: &str = r#"([\s\S]*?)"#;/)?.[1];
-    if (!profile) throw new Error('the companion profile text was not found');
-    ok(await manage('manage.put-profile', { name: fx.profile, profile }), 'store context-editor profile');
-    await until('profile stored', async () => ok(await manage('manage.profiles', { after: null, max: 64 }), 'profile list').some((p) => p.name === fx.profile));
+    const offer = await until('companion offer collected', async () =>
+      ok(await manage('manage.offers', { after: 0, max: 64 }), 'offers list').find((o) => o.name === fx.profile));
+    expectOffer(offer);
+    const offeredText = ok(await manage('manage.offer-text', { offer: offer.name, digest: offer.digest }), 'offered profile text');
+    if (offeredText !== '{"backend":"claude","max-turns":1}') throw new Error('companion profile content changed: ' + offeredText);
+    // F-TRN-1: the kernel collects this profile, and adoption keeps consent separate from access.
+    ok(await manage('manage.adopt', { offer: offer.name, digest: offer.digest, as: fx.profile }), 'adopt context-editor offer');
+    await until('profile adopted', async () => ok(await manage('manage.profiles', { after: null, max: 64 }), 'profile list')
+      .some((p) => p.name === fx.profile && p.offer === offer.name));
+    const client = ok(await manage('manage.clients', { after: null, max: 16 }), 'client list')
+      .find((c) => c.identity === 'local/context-editor');
+    if (!client || client.allowed.length) throw new Error('adoption granted profile access: ' + JSON.stringify(client));
     ok(await manage('manage.allow', { client: 'local/context-editor', profile: fx.profile }), 'allow context-editor profile');
     await until('profile pinned', async () => ok(await manage('manage.clients', { after: null, max: 16 }), 'client list')
       .some((c) => c.identity === 'local/context-editor' && c.allowed.some((a) => a.profile === fx.profile)));
     await manager.close();
     manager = null;
+  }
+  function expectOffer(offer) {
+    if (offer.description !== 'Claude for the context editor: one turn, no tools') throw new Error('unexpected companion offer: ' + JSON.stringify(offer));
   }
 
   const speak = async (n, line, state = 'translated', held = false) => {
@@ -220,7 +264,7 @@ try {
 
   if (REAL_KERNEL) {
     await speak(1, fx.turns[0].line, 'untranslated');
-    await storeAndAllowProfile();
+    await adoptAndAllowProfile();
     await install(fx.turns[0]);
     await tab.click('.utt[data-seq="1"] .retry');
     await tab.waitForSelector('.utt[data-seq="1"][data-state="translated"]');

@@ -28,8 +28,8 @@ jobs:
       - name: watane-dev, as factory.yml installs it
         env:
           # Keep these two equal to factory-ci.yml's.
-          WATANE_VERSION: 0.1.5-rc.5
-          WATANE_SHA256: b1dbbe0adcd46dfad991ea71f5640f6ab5eab0f100ac416b0ff3dd3d8578a389
+          WATANE_VERSION: 0.1.5-rc.10
+          WATANE_SHA256: b93b1cdf8c521e7ba1b594df166792aee1092de5d916478afb4c22547c9d61f6
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -64,13 +64,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: civic-tech-pioneer/watane
-          ref: 9a079907875ba54ebc81c80e6dc3d985b6c884e1 # v0.1.5-rc.5, host 0.2.0
+          ref: 7c02128abfe1367719f458d3abe44b42cb4a28c7 # v0.1.5-rc.10, async offers
           path: work/watane
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: civic-tech-pioneer/agentic-harness
-          ref: a114461d5ff806460a30b1d8a09458b0e5565488 # C5 async on main
+          ref: 07836a889d1cae85aaf5a4e1fd8530c86b62ae3b # C-offers-async on main
           path: work/agentic-harness
           persist-credentials: false
       - name: Watane 0.2.0 host, dev and scripted Claude
@@ -85,7 +85,9 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
-      - name: J1 to J7 through the real kernel and stored profile
+      - name: C-offers-async conformance
+        run: python3 work/agentic-harness/kernel/wasm/tests/offers-conformance.py profile
+      - name: J1 to J7 through the real kernel and adopted offer
         env:
           AGENT_KERNEL_DIR: ${{ github.workspace }}/work/agentic-harness
           WATANE_FAKE_CLAUDE: ${{ github.workspace }}/work/watane/target/debug/fake-claude
