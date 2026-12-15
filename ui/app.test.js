@@ -772,6 +772,8 @@ test('replay at zero says before the first utterance', async () => {
   replay.value = '0'; replay.listeners.input({ target: replay });
   assert.strictEqual(p.element('replay-label').textContent, 'Before the first utterance');
   assert.strictEqual(p.element('compile-hint').textContent, 'Compile at the present.'); // F-VIEW-4
+  replay.value = '1'; replay.listeners.input({ target: replay });
+  assert.strictEqual(p.element('compile-hint').textContent, '');
 });
 
 const fragment = (id, kind, body, format = 'text') => ({ id, kind, body, format, versions: [{ n: 1, body }], retracted: false });
@@ -899,6 +901,30 @@ test('F-VIEW-4 a lens picked during replay that is gone now does not enable comp
   replay(3);
   assert.strictEqual(p.element('lens').value, '');
   assert.strictEqual(p.element('compile').disabled, true);
+});
+
+test('F-VIEW-4 F-PCK-9 a lens picked during replay and gone now shows no compiled cut', async () => {
+  const changes = [
+    { op: 'create', id: 'f1', kind: 'functional', body: 'Early', format: 'text' },
+    { op: 'lens', id: 'l1', stuffed: ['f1'], follow: [], blocked: [] },
+    { op: 'lens', id: 'l1', stuffed: [], follow: [], blocked: [] },
+  ].map((op, i) => ({ seq: i + 1, utt: i + 1, op: JSON.stringify(op) }));
+  const s = { ...snapshot(false), changes, log: changes.map((c) => ({ seq: c.seq, text: 'line', state: 'translated', changes: [c.seq] })),
+    fragments: [docFrag('f1', 'functional', 'Early')],
+    lenses: [{ id: 'l1', removed: true, versions: [
+      { n: 1, stuffed: ['f1'], follow: [], blocked: [], utt: 2 },
+      { n: 2, stuffed: [], follow: [], blocked: [], utt: 3 }] }] };
+  const p = page(async (fn) => fn === 'view' ? { ok: s } : fn === 'compile' ? { ok: 'old l1 cut' } : { ok: [] });
+  await p.changed();
+  const replay = (n) => { p.element('replay').value = String(n); p.element('replay').listeners.input({ target: p.element('replay') }); };
+  replay(2);
+  p.element('lens').value = 'l1';
+  await p.element('lens').listeners.change({ target: p.element('lens') });
+  replay(3);
+  await p.element('compile').listeners.click();
+  assert.strictEqual(p.element('cut').hidden, true);
+  assert.strictEqual(p.element('cut-text').textContent, '');
+  assert.strictEqual(p.element('copy').disabled, true);
 });
 
 test('F-PCK-6 Whole context has no policy label', async () => {
