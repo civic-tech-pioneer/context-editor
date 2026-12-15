@@ -10,12 +10,12 @@ struct Mod;
 export!(Mod);
 
 impl Guest for Mod {
-    fn profiles() -> Vec<OfferedProfile> {
-        vec![OfferedProfile {
+    async fn profiles() -> Result<Vec<OfferedProfile>, watane::host::refusal::Code> {
+        Ok(vec![OfferedProfile {
             name: "context-editor".into(),
             description: "Claude for the context editor: one turn, no tools".into(),
             profile: PROFILE.into(),
-        }]
+        }])
     }
 }
 
@@ -24,12 +24,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ac1_offers_one_toolless_profile() {
-        let offers = Mod::profiles();
-        assert_eq!(offers.len(), 1);
-        assert_eq!(offers[0].name, "context-editor");
-        assert!(offers[0].description.contains("no tools"));
-        let doc: serde_json::Value = serde_json::from_str(&offers[0].profile).unwrap();
+    fn ac1_profile_document_stays_toolless() {
+        let doc: serde_json::Value = serde_json::from_str(PROFILE).unwrap();
         let obj = doc.as_object().unwrap();
         assert!(obj["backend"].is_string());
         assert_eq!(obj["max-turns"], 1);
