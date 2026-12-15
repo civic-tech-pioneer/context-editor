@@ -198,14 +198,13 @@ collect link is a cycle edge, W34). The instructions travel in the turn's
 input, composed by the mod, with the context and the line as JSON data
 after them.
 
-On watane 0.2.0 the companion mod builds and exports
-`mods:agent/offers@0.2.0`, with the same profile document. The
-agentic-harness kernel does not collect it: its offer methods return
-`offers-unavailable`. The participant stores that document under
-`context-editor` in the agent console, then allows `local/context-editor`
-for the stored profile. The real-kernel browser journey uses that console
-route. Collecting the offer live needs an own-slug collect outlet in watane
-and the agent kernel's use of it (Not designed yet).
+On watane 0.2.0 the companion mod exports the async, refusal-bearing
+`mods:agent/offers@0.2.0` collect using the kernel's published WIT. The
+kernel's manager collects the offer without naming its source. The participant
+reviews and adopts the unchanged profile document as `context-editor`, then
+allows `local/context-editor` to use that profile. Adoption alone grants no
+access. The real-kernel browser journey exercises collection, adoption,
+allowing and an utterance turn through that profile.
 
 ## 5. Lenses
 
@@ -332,8 +331,6 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   tools).
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
-- Not protected: while the kernel does not collect the companion offer, the
-  person stores their own profile; a profile with tools is their own setting.
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 - Not protected: a page slowed by a very long history (many versions or many relation changes).
@@ -362,5 +359,3 @@ Realises: –, motivated by sections 3 to 6.
 
 - F-LNS-4: not designed yet beyond the translator's gathered context; the
   slice that adds an agent with read tools over the store designs it.
-- F-TRN-1 with an offered profile: the kernel collecting the companion mod's offer needs an own-slug
-  collect outlet in watane; the slice that uses it designs the switch from the stored profile.
