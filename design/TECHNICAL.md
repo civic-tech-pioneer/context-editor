@@ -15,9 +15,10 @@ Realises: –, motivated by the watane mod model (`spec/TECHNICAL.md` 3, 4).
 - Per call: bounded memory, no threads. A call must not fold a large log from scratch
   on every request; it keeps the folded view in state (section 3).
 - The mod's own storage is `watane:host/state` (key to bytes).
-- Agent turns run on Claude or Codex through the agent layer's awaited
-  `mods:agent/sessions@0.2.0.role-turn`, on a profile the participant allows
-  for this mod (agentic-harness design, sections 2.3 and 9.10).
+- Translation turns use the agent layer's awaited
+  `mods:agent/sessions@0.2.0.role-turn` on the participant-allowed
+  tool-less profile. A later OpenAI read run uses `sessions.start` with a
+  separate participant-allowed read profile (sections 4 and 5.1).
 - The context lives in the mod's own storage, `watane:host/state`; other
   mods cannot read it.
 - No microphone. Speech in this horizon is the operating system's dictation
@@ -31,8 +32,9 @@ Realises: F-LOG-*, F-TRN-*, F-VIEW-*.
 |---|---|---|
 | store (logic) | Sole writer of the log, the changes and the folded view; validates every change | `watane:host/state` |
 | translator (logic) | Awaits one agent role turn per utterance and turns its answer into changes | store; `mods:agent/sessions@0.2.0` |
+| read run (logic) | Starts a granted agent session and serves checked, bounded record reads | store; `mods:agent/sessions@0.2.0`; host timers and toolset |
 | lens and compile (logic) | Resolves a lens and orders and renders a cut | store |
-| page | The log, graph and document panes, the replay control, the lens bar | logic through `/call` and `/events` |
+| page | The log, graph and document panes, replay, lens bar and read-run Start/Stop | logic through `/call` and `/events` |
 
 Rules: only the store writes state. The translator never writes a change
 the store has not validated. The page holds no truth: it renders what the
@@ -106,6 +108,13 @@ State keys (the view is split, so no value holds the whole context):
 | `view` | the index of the fold: its fragment and relation ids, the focus, chosen preset (`null` until chosen), document orderings, the last change folded (`seq`) |
 | `head` | the last utterance, change, fragment and relation numbers; the utterance whose question is open (`ask`) |
 | `l/<id>` | one lens: cited versions, a removal marker and this lens's cut ordering and optional named policy |
+| `roam/mode`, `roam/<run>` | control metadata: chosen lens and expiring grants for agent reads (section 5.1); never a change to the context graph |
+
+In the later read build `r/<id>` retains an unlinked relation with a tombstone;
+current code deletes it, so the build migrates past relations from changes.
+A retract adds a tombstone version in the model; current code marks the
+fragment retracted without storing that version, so the build materializes it
+from the cited change. These history-key changes are part of the future build.
 
 Like fragment versions, cited versions accumulate in each `l/<id>` value; enough lens edits
 could eventually reach the 4 MiB per-value limit.
@@ -225,82 +234,108 @@ and keeps each lens under its own key; the view index holds only the ids. A `pol
 
 ### 5.1 Agent read run (F-LNS-4)
 
-A roaming agent is a separate, person-started **read run**, not the translator's
-`role-turn`. The translator's `context-editor` profile stays tool-less and has
-no folder. The person chooses **no lens** in the editor and starts a read run.
-The page calls `api.begin-roam` before starting an agent session; only `page`
-may call it. The store creates a fresh, unpredictable 256-bit bearer grant,
-bound to this context and that run, with a 30-minute expiry, and returns it
-once to the page. The page passes it in the new session's input. The read-run
-profile is an OpenAI profile allowed for this mod by the participant and names
-the context editor's read toolset. The participant separately consents to that
-toolset's functions in Watane. A profile allowance alone, or a toolset consent
-alone, gives no store read access. A grant is never made by an agent answer,
-an utterance or a lens op. Starting a run is an explicit page action, not an
-automatic consequence of showing the context.
+A roaming agent is a separate, person-started read session, not the
+translator's `role-turn`. The translator's profile remains tool-less. With no
+lens chosen, the person presses Start. The page calls `api.begin-roam(input)`;
+only the logic imports `mods:agent/sessions@0.2.0`. The logic makes an
+unpredictable 256-bit grant and a run id, stores them under this mod's state,
+arms the timer below, commits, then calls `sessions.start(key, profile,
+overlay, input-with-grant)`. Here `key` is `context-editor:roam:<run-id>`,
+`profile` is `context-editor-reader`, `overlay` is `{}`, and the input is
+the person's task plus JSON data containing the grant. That allowed OpenAI
+profile names this mod's read toolset. The return is the kernel session id, not a grant. If start fails, the
+logic revokes the grant and returns an error. The page never receives the
+grant, and an agent answer, utterance or lens op cannot make one. The
+participant must allow the read profile for this mod and separately consent
+to the Watane read toolset. Those grants alone cannot open the store.
 
-The page holds a run's selected lens in the store, not merely in its DOM.
-`api.select-read-lens(run, lens)` records a lens choice **before** the page
-shows that choice and permanently revokes that run's roam grant. `lens` is a
-live lens id or `none`; `none` is the only mode in which a fresh read run may
-roam. A later choice of `none` needs a new person-started run and grant. The
-page calls `api.end-roam(run)` on Stop. Expiry and explicit Stop revoke even
-if the page disappears; a crash before either may leave a grant usable until
-expiry. Grants are per run, so another tab's independent no-lens run does not
-inherit this one. Changing the cut picker for a run to any lens ends its roam;
-a document cut is not a lens and does not grant or narrow read authority.
+The chosen lens is context-wide control state kept by the store. A successful
+`api.select-read-lens(lens)` commits it before the page shows the selection.
+Every lens selected on any page, including auto-selection on load, revokes
+**all** live roam grants of this context. A successful `api.resolve(lens)` or
+`api.compile(lens)` for a lens and the commit of a `lens` op do the same, even
+if the page has not drawn the lens yet. `api.end-roam()` revokes all grants
+without a run id, so a fresh page can Stop old runs. Returning to no lens
+does not restore them: the person must press Start again. An agent read checks
+the stored no-lens mode and grant at every call. A document cut is not a lens.
+
+The logic arms `timers.after("roam/" + run-id, 1_800_000)` before it exposes a
+grant. A failed arm fails closed. Its exported `timer-sink.fired` revokes the
+named grant; Watane host 19.6 keeps timer rows through restart. The grant
+also stores `host-info.generation()` from creation. A read refuses a grant
+whose generation differs from the current host generation, so a restart fails
+closed even before an overdue timer fires. Stop and lens revocation cancel
+their timers. Timer delay is a limit on when the firing is scheduled, not a
+wall-clock check: if the host cannot fire a due timer while running, revocation
+may be late (section 9).
 
 A separate exported `mods:context-editor/read@0.2.0` interface is the only
-agent read surface. The app can place its two functions in a dedicated Watane
-toolset as `<local>:read.list` and `<local>:read.read`; the kernel's existing
-`agent-tools` broker calls them under the origin client's toolset consent
-(agentic-harness TECHNICAL 6; Watane host 19.5, 19.7). The read export
-accepts only host caller identities of the form `agent:h<30 hex>`. Each call
-checks that identity, the grant, its expiry, its no-lens mode and this mod's
-store, after the host has checked toolset consent. A missing, revoked, expired
-or malformed grant returns the same `not-allowed` error. A caller cannot name
-another context or pass a lens id to widen this interface. The old `api` export
-and its `page` guard remain unchanged: agents cannot call `view`, `submit`,
-`retry`, `recover`, `resolve` or `compile`.
+agent read surface. Watane's toolset routes `<local>:read.list` and
+`<local>:read.read` to it (host 19.5, 19.7). The read export accepts only a
+host caller with the `agent:` prefix. The first call pins that caller
+handle in the grant; a different handle is refused. The host gives the called
+mod no attestation that this first handle belongs to the kernel session
+returned by `sessions.start`, so this does not settle session binding. Each
+call checks that caller, the grant, its host generation, its active state
+and the context-wide no-lens mode after
+the host's toolset consent check. Missing, revoked and foreign grants share
+`not-allowed`. The `api` export remains page-only; no agent can call its
+write, view, resolve or compile functions. The read export has no write
+function and accepts no context selector.
 
-The future WIT shape is fixed here (all strings are UTF-8; `result` errors are
-`not-allowed`, `bad-argument` or `unavailable`):
+The future WIT additions to `wit/world.wit` are (the existing `api` and world
+remain, with these functions and exports added at the named positions):
 
 ```wit
+// Add inside interface api:
+begin-roam: async func(input: string) -> result<string, string>;
+select-read-lens: async func(lens: option<string>) -> result<_, string>;
+end-roam: async func() -> result<_, string>;
+
+// Add after interface api:
 interface read {
   enum kind { fragment, version, relation, utterance }
   record listing { ids: list<string>, next: option<string> }
-  record chunk { text: string, next-byte: option<u32> }
+  record piece { text: string, revision: u64, next-byte: option<u32> }
   /// @idempotent
-  list: func(grant: string, kind: kind, after: option<string>, max: u32) -> result<listing, string>;
+  %list: async func(grant: string, kind: kind, after: option<string>, max: u32) -> result<listing, string>;
   /// @idempotent
-  read: func(grant: string, kind: kind, id: string, from-byte: u32, max-bytes: u32) -> result<chunk, string>;
+  read: async func(grant: string, kind: kind, id: string, from-byte: u32, max-bytes: u32, revision: option<u64>) -> result<piece, string>;
 }
+
+// Add inside world context-editor-mod:
+import watane:host/timers@0.2.0;
+import watane:host/host-info@0.2.0;
+export read;
+export watane:host/timer-sink@0.2.0;
 ```
 
-`list` returns ascending store ids after the exclusive `after` id, at most
-`min(max, 64)`; `next` is the last returned id when more ids remain; `max` must be 1..64. Fragment ids include retracted fragments;
-relation ids include unrelate tombstones; version ids are `<fragment-id>/<n>`
-(including the retract version); utterance ids are their decimal sequence.
-The later build retains an unlinked relation under `r/<id>` with a tombstone
-and synthesizes a fragment retract version from its cited `retract` change;
-its migration recovers pre-build unlinked relations from `c/<seq>` once,
-without scanning all changes on each agent read.
-It enumerates the corresponding `head` counters and record keys, not only
-live ids in `view`, so it never hides history. An empty `ids` and absent
-`next` ends a kind. `read` returns the canonical JSON record of that kind,
-including its provenance and tombstone state, in UTF-8 chunks of at most
-`min(max-bytes, 16384)` bytes; `max-bytes` must be 1..16384. `from-byte` is
-an offset in that JSON; the returned text ends on a UTF-8 boundary and
-`next-byte` names the first byte not returned, or is absent at end. A request
-that cannot fit one complete code point is `bad-argument`. No raw storage key,
-status key, grant or unrelated host state is returned. The records are the
-stored facts of section 3, not compiled Markdown or a model rendering. A
-missing record is `bad-argument`; `list` does not expose a record added after
-its call until a later call. Reads are live, not a transaction-wide snapshot:
-an agent may see a later revision while paging, and immutable earlier versions
-remain addressable. This interface is only read and performs no store write.
+`timer-sink` has the host's WIT signature `fired: async func(id: string)`.
+The existing `api` stays at `mods:context-editor/api@0.2.0`; this adds
+functions to that interface and a separate read export in a later build. The
+read result errors are `not-allowed`, `bad-argument` and `unavailable`.
 
+`list` gives at most 64 ids after the exclusive `after` id; `max` is 1..64.
+It orders fragment and relation ids by their numeric suffix, utterance ids by
+their decimal number, and version ids by the pair (numeric fragment suffix,
+numeric version). It validates and compares `after` in that same order.
+`next` is the last returned id when more remain; absent `next` ends the kind.
+Enumeration includes retracted fragments, unlinked relations, tombstone
+versions and all utterances, using head counters and history keys rather than
+only live `view` ids. The later build retains relation tombstones and
+materializes retract versions and pre-build unlinked relations from their
+append-only changes once, so it does not scan all changes on each read.
+
+`read` renders that record as JSON and returns at most 16,384 UTF-8 bytes per
+piece (`max-bytes` is 1..16,384). The first call uses `from-byte = 0` and
+`revision = none`. Subsequent pieces pass the returned `revision` and
+`next-byte`; if a mutable record changed, the next call returns
+`bad-argument` so pieces from different revisions cannot splice. A version
+and an utterance are immutable; a fragment or relation uses its last change
+sequence as revision. A piece ends on a UTF-8 boundary. The result includes
+provenance and tombstone state, but no raw state key, status key or grant.
+Reads are live, not a transaction-wide snapshot; a new record can appear on
+a later listing. This interface performs no store write.
 
 ## 6. Cuts and order
 
@@ -361,7 +396,7 @@ Three panes and a bar:
   its history with differences and utterances.
 - Cut: any cut as an outline in its ordering; a document is the cut shown
   by default.
-- Bar: the replay control, a cut picker that offers lenses and documents, the chosen preset and cut policy, Compile and Copy. Policy names a chosen named policy or says none for any picked cut; a document's authored order is not a policy. During replay, preset and policy show their values after the chosen utterance.
+- Bar: the replay control, a cut picker that offers lenses and documents, the chosen preset and cut policy, Compile, Copy, and a read-run Start/Stop control. Policy names a chosen named policy or says none for any picked cut; a document's authored order is not a policy. During replay, preset and policy show their values after the chosen utterance.
 
 The page calls the logic through `/call` and learns of new changes through
 `/events` (`host/TECHNICAL.md` 8.4). Library choices for the graph are the
@@ -418,12 +453,24 @@ Realises: –, motivated by watane's goal of safe by default, and VB1, VB3.
   The person explicitly grants the entire context, and selecting a lens stops
   future reads; it cannot erase text already in the session or provider.
 - Not protected: if a page crashes without Stop or a lens selection, its
-  grant remains usable until its 30-minute expiry. The person can reopen the
-  page and stop the run; no page unload event is a security check.
+  grant remains usable until its timer fires. A fresh page can call Stop to
+  revoke all grants. No page unload event is a security check.
+- Not protected: a timer firing delayed while the host is running delays
+  expiry; a host restart invalidates the grant immediately by generation.
 - Not protected: an agent that misreads an utterance within the op set.
   The person sees every change and its utterance and can revise it.
-- Not protected: the participant may allow `local/context-editor` another profile, which may have tools;
-  the translator's tool-less profile is assumed.
+- Not protected: the participant may allow `local/context-editor` another
+  profile, including a read-run profile with tools beyond the read toolset.
+  Steering text can use those tools to send read context elsewhere (the same
+  kind of accepted risk as another allowed profile with tools). The translator stays tool-less.
+- Not protected: a read call already in flight when revocation commits may
+  return one final piece; the next call is refused. A contract test must race
+  the call and revoke, not only call after revocation.
+- Not protected: host 19.5 gives a read tool only `agent:h<30 hex>` as its
+  caller, not the owning kernel session id. First-use pinning rejects a
+  second handle, but a stolen grant used before its intended session's first
+  tool call can pin the wrong handle. This does not meet session binding and
+  needs a host or agent-layer interface decision (F1.2, review round 1).
 - Not protected: a body's own Markdown can introduce headings in a compiled cut.
 - Not protected: an agent answer's `touched` list has no length bound.
 - Not protected: a page slowed by a very long history (many versions or many relation changes).
@@ -445,14 +492,15 @@ Realises: –, motivated by sections 3 to 6.
 | Order lives in orderings, never on fragments | The same fragment has different positions for different readers | Medium |
 | A document is a cut with an authored order | One structure and one pane for what people and agents read | Medium: separating them adds a second structure and pane |
 | The store makes ids (`f<n>`, `r<n>`, in order); the agent uses temporary names starting with `@` | The agent cannot invent or collide ids; sequential ids keep prompts reproducible | Low |
-| Only the caller `page` may call `api` | The log is the person's words (VB1); the context is hers alone (section 1) | Low: a later grant for agents with read tools opens it on purpose |
+| Only the caller `page` may call `api`; agent reads use a separate export | The log is the person's words (VB1); the context is hers alone (section 1) | Medium: combining the exports would change the caller guard |
 | Cuts are rendered by the logic, not by an agent | What is copied is what is shown | Low |
 | A read run uses a page-created, expiring grant and the host toolset consent | The person controls a whole-context read; selecting a lens must end it at the store | Medium: the later read interface and page lifecycle depend on it |
 
 ### Agent read path and later build
 
-The existing host toolset and agentic-harness `agent-tools` path suffice for
-an OpenAI read run; **no agentic-harness interface change is required**.
+The existing host toolset and agentic-harness `agent-tools` path suffice to
+route an OpenAI read call. Session binding is unresolved because the host
+exposes only the toolset handle to the called mod (section 9).
 The read functions are exports of this mod, not new `sessions` functions.
 Watane 0.2.0 does not attach toolsets to Claude Code sessions (host 19.5), so
 the first build supports an OpenAI profile. Supporting Claude Code would need
@@ -462,17 +510,17 @@ for context-editor and consent to the read toolset; the offered translator
 profile stays tool-less.
 
 The deputy's later build slice should add the WIT export and toolset setup,
-the page's explicit Start/Stop and stored lens transition, the store grant
+the page's explicit Start/Stop and context-wide lens transition, the store grant
 and bounded read functions, and an OpenAI read-run profile path. Contract
 checks must show: (1) with no lens and both consents, the agent enumerates
 and reads live and retracted fragments, all versions, live and unlinked
-relations, and raw utterances across multiple pages (F-LNS-4); (2) selecting
-a lens, Stop, expiry, a forged or foreign grant, a page caller and a direct
-mod caller all refuse the read export, including calls already queued when
-revocation commits (F-LNS-4, F-LNS-1 to 3); (3) the same agent cannot call
+relations, and raw utterances across multiple pages (F-LNS-4); (2) a lens chosen or
+committed in any tab, Stop, expiry, a forged or foreign grant, a page caller
+and a direct mod caller refuse the read export (F-LNS-4, F-LNS-1 to 3); (3) the same agent cannot call
 `api.view`, `submit` or `compile`, and a denied read appends no utterance or
 change (VB1, VB3); (4) the translator's tool-less profile and existing lens
-marks and compiled cuts retain their behavior. A grant can allow a call that
-finished before revocation committed; the test orders revocation before the
-next call. These are future contract tests, not evidence that F-LNS-4 is built
-by this design slice.
+marks and compiled cuts retain their behavior. The read-caller and racing-revocation checks need a served-host
+integration test (extend `tests/j1`), which supplies a real `agent:` tool
+caller; `tests/*.json` run as `page` and cover the page-only API. A call
+finished before revocation commits may succeed. These are future tests, not
+evidence that F-LNS-4 is built by this design slice.
